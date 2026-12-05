@@ -1,6 +1,14 @@
-import { useEffect,useLayoutEffect,useRef, useState } from "react";
-import { getAllProjects} from "../data/profiles";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { pingServer } from "../service/chatService.js";
+import { prefetchNetflix } from "../lazyPages.js";
+
+// Warm up the (code-split) Netflix experience as soon as the visitor shows intent
+const netflixIntent = {
+  onPointerEnter: prefetchNetflix,
+  onFocus: prefetchNetflix,
+  onTouchStart: prefetchNetflix,
+};
 // ─── DATA ─────────────────────────────────────────────────────────────────────
 
 const SKILLS = {
@@ -25,6 +33,17 @@ const CAT_CLASS = {
 };
 
 import { getProject } from "../data/profiles";
+
+// Poster strip that teases the Netflix-style experience
+const STRIP_IDS = [
+  "ai-productivity-agent",
+  "webrtc-platform",
+  "fake-news-detection",
+  "fluxlink",
+  "nextflow",
+  "predictive-maintenance",
+];
+const STRIP_PROJECTS = STRIP_IDS.map((id) => getProject(id)).filter((p) => p?.image);
 
 const PROJECT_IDS = [
   "webrtc-platform",          // Campus Chat
@@ -176,6 +195,40 @@ body {
   background: transparent; letter-spacing: 0.05em; transition: background 0.2s, border-color 0.2s;
 }
 .nav-cta:hover { background: rgba(168,85,247,0.15); border-color: var(--violet); }
+.nav-netflix {
+  font-size: 0.75rem; font-family: var(--font-mono); font-weight: 600;
+  padding: 0.5rem 1.1rem; border-radius: 999px; text-decoration: none;
+  background: #E50914; color: #fff; letter-spacing: 0.04em; transition: background 0.2s, transform 0.15s;
+}
+.nav-netflix:hover { background: #f6121d; transform: translateY(-1px); }
+.btn-netflix {
+  display:inline-flex; align-items:center; gap:.45rem;
+  background:#E50914; color:#fff; font-family:var(--font-sans); font-size:.8rem; font-weight:700;
+  padding:.65rem 1.4rem; border-radius:999px; text-decoration:none; border:none; cursor:pointer;
+  transition:background .2s,transform .15s;
+}
+.btn-netflix:hover { background:#f6121d; transform:translateY(-1px); }
+.netflix-cta { margin-top:3rem; padding:1.5rem; border-radius:20px; background:rgba(229,9,20,.07); border:1px solid rgba(229,9,20,.28); }
+.netflix-cta-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
+.netflix-cta-title { font-size:1.05rem; font-weight:800; }
+.netflix-cta-sub { font-family:var(--font-mono); font-size:.7rem; color:rgba(255,255,255,.5); margin-top:.2rem; }
+.poster-strip { display:flex; gap:.6rem; overflow-x:auto; padding-bottom:.4rem; scroll-snap-type:x proximity; }
+.poster { position:relative; flex:0 0 auto; width:180px; height:100px; border-radius:8px; overflow:hidden; scroll-snap-align:start; text-decoration:none; transition:transform .25s; }
+.poster:hover { transform:scale(1.05); }
+.poster img { width:100%; height:100%; object-fit:cover; display:block; }
+.poster span { position:absolute; inset:auto 0 0 0; padding:.4rem .55rem; font-size:.68rem; font-weight:700; color:#fff; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+.nav-cta, .nav-netflix { white-space:nowrap; }
+/* Touch devices have no pointer to follow: drop the custom cursor and restore the real one */
+@media (hover: none), (pointer: coarse) {
+  #cursor-dot, #cursor-ring { display: none; }
+  .portfolio-root, .portfolio-root * { cursor: auto; }
+}
+@media(max-width:640px){
+  .nav-links { gap:.5rem; }
+  .nav-link { display:none; }
+  .nav-cta, .nav-netflix { padding:.4rem .8rem; font-size:.68rem; }
+  .nav-status span:last-child { display:none; }
+}
 .p-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; animation: pulse-green 2s ease-in-out infinite; }
 @keyframes pulse-green { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.6;transform:scale(0.85)} }
 
@@ -459,7 +512,13 @@ const diffClass = (d) =>
 export default function PortfolioPage() {
   const [activeTab, setActiveTab] = useState("all");
   const [drawer, setDrawer] = useState(null); // project object or null
-const navigate = useNavigate();
+  const navigate = useNavigate();
+
+  // Wake the chatbot backend (e.g. a sleeping free-tier server) while the visitor reads
+  useEffect(() => {
+    pingServer();
+  }, []);
+
   // Inject styles once
 useLayoutEffect(() => {
   const id = "portfolio-styles";
@@ -532,7 +591,7 @@ useLayoutEffect(() => {
   const filtered = ALL_PROJECTS.filter((p) => p.tabs.includes(activeTab));
 
   return (
-    <div className="portfolio-root" style={{ minHeight: "100vh", background: "#0A0A0F", color: "#F8FAFC" }}>
+    <main className="portfolio-root" style={{ minHeight: "100vh", background: "#0A0A0F", color: "#F8FAFC" }}>
       {/* Cursor elements */}
       <div id="cursor-dot" />
       <div id="cursor-ring" />
@@ -545,9 +604,9 @@ useLayoutEffect(() => {
           <a href="#experience" className="nav-link">Work</a>
           <a href="#projects" className="nav-link">Projects</a>
           <a href="#contact" className="nav-cta">Let's Talk</a>
-          <a href='/select-profile' className="nav-link">Sign Out</a>
+          <Link to="/select-profile" className="nav-netflix" {...netflixIntent}>&#9654; Netflix view</Link>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <div className="nav-status" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span className="p-dot" />
           <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.65rem", color: "rgba(255,255,255,0.45)" }}>Open to work</span>
         </div>
@@ -601,9 +660,12 @@ useLayoutEffect(() => {
             <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-primary">
               <GithubIcon size={14} /> GitHub
             </a>
-            <a href="mailto:tanmay@example.com" className="btn-secondary">
+            <a href="mailto:tanmaykh2004@gmail.com" className="btn-secondary">
               <MailIcon size={14} /> Get in touch
             </a>
+            <Link to="/select-profile" className="btn-netflix" {...netflixIntent}>
+              &#9654; Explore the Netflix version
+            </Link>
             <span className="hero-location"><MapPinIcon /> India</span>
           </div>
         </div>
@@ -733,6 +795,27 @@ useLayoutEffect(() => {
               </div>
             ))}
           </div>
+
+          {/* Teaser for the Netflix-style version */}
+          <div className="netflix-cta">
+            <div className="netflix-cta-head">
+              <div>
+                <div className="netflix-cta-title">Prefer to browse?</div>
+                <div className="netflix-cta-sub">Every project, every profile &mdash; Netflix style.</div>
+              </div>
+              <Link to="/select-profile" className="btn-netflix" {...netflixIntent}>&#9654; Browse everything</Link>
+            </div>
+            {STRIP_PROJECTS.length > 0 && (
+              <div className="poster-strip">
+                {STRIP_PROJECTS.map((p) => (
+                  <Link to={`/project/${p.id}`} className="poster" key={p.id}>
+                    <img src={p.image} alt="" width={180} height={100} loading="lazy" decoding="async" />
+                    <span>{p.title}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -791,7 +874,7 @@ useLayoutEffect(() => {
           <h2 className="contact-heading">Let's build something<br />together.</h2>
           <p className="contact-sub">Open to internships, full-time roles, freelance projects, and research collaborations. If you have something interesting in mind — let's talk.</p>
           <div className="contact-actions">
-            <a href="mailto:tanmay@example.com" className="btn-primary" style={{ fontSize: "0.8rem" }}>
+            <a href="mailto:tanmaykh2004@gmail.com" className="btn-primary" style={{ fontSize: "0.8rem" }}>
               <MailIcon size={13} /> tanmaykh2004@gmail.com
             </a>
             <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ fontSize: "0.8rem" }}>
@@ -847,6 +930,6 @@ useLayoutEffect(() => {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

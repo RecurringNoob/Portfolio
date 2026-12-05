@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useProfile } from '../contexts/useProfile.js';
 import Navbar from '../components/layout/Navbar';
 import Billboard from '../components/common/Billboard';
 import Row from '../components/common/Row';
 import ProjectModal from '../components/ProjectModal';
-import Terminal from '../components/Terminal';
-import Chatbot from '../components/Chatbox';
+import ChatLauncher from '../components/ChatLauncher';
+
+// The terminal overlay is only needed once someone opens it (Ctrl + ` or the navbar icon)
+const Terminal = lazy(() => import('../components/Terminal'));
 
 export default function BrowsePage() {
   const { profile } = useProfile();
@@ -24,8 +26,12 @@ export default function BrowsePage() {
 
   return (
     <div className="bg-[#141414] min-h-screen pb-20 selection:bg-[#E50914] relative">
-      {isTerminalOpen && <Terminal onClose={() => setIsTerminalOpen(false)} />}
-      <Chatbot />
+      {isTerminalOpen && (
+        <Suspense fallback={null}>
+          <Terminal onClose={() => setIsTerminalOpen(false)} />
+        </Suspense>
+      )}
+      <ChatLauncher />
       <Navbar
         profileColor={profile.color}
         onTerminal={() => setIsTerminalOpen(true)}
@@ -33,7 +39,7 @@ export default function BrowsePage() {
       {/* No mt-16 needed now */}
       <Billboard hero={profile.hero} />
 
-      <main className="-mt-16 relative z-10">
+      <div className="-mt-16 relative z-10">
         {profile.sections.map((section, idx) => (
           <Row
             key={idx}
@@ -42,7 +48,7 @@ export default function BrowsePage() {
             onSelect={setSelectedProject}
           />
         ))}
-      </main>
+      </div>
 
       <ProjectModal
         project={selectedProject}

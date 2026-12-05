@@ -1,30 +1,110 @@
 import { useState, useRef, useEffect } from 'react';
-import { X, Send, MessageCircle, Loader } from 'lucide-react';
+import { X, Send, MessageCircle, Loader, ExternalLink } from 'lucide-react';
+import ChatLauncherButton from './ChatLauncherButton.jsx';
 import { sendChatMessage } from '../service/chatService.js';
 
-const QUICK_CHIPS = ['Projects', 'Skills', 'Contact', 'About me'];
+// Each chip sends a complete question. (A bare "Contact" used to go to the model; the full
+// question is recognised by the backend and answered instantly with real links.)
+const QUICK_CHIPS = [
+  { label: 'Projects', message: 'What projects has Tanmay built?' },
+  { label: 'Skills',   message: "What are Tanmay's main skills?" },
+  { label: 'Contact',  message: 'How can I contact Tanmay?' },
+  { label: 'About me', message: 'Tell me about Tanmay' },
+];
 
 const INITIAL_MESSAGE = {
   text: "Hi! I'm your portfolio assistant. Ask me about projects, skills, or contact info.",
   sender: 'bot',
 };
 
-// How often to retry while the server is cold-starting (ms)
+// How often to retry while the server is cold-starting (ms), and when to stop trying.
+// Render's free tier can take ~50s to wake, so 16 x 5s = 80s covers it.
 const RETRY_INTERVAL_MS = 5000;
+const MAX_RETRIES = 16;
+
+// ── Links and sources under a bot reply ───────────────────────────────────
+// `links` are actions (download the resume, contact section, GitHub); `sources` are the parts of
+// the portfolio the answer was based on. Both open in a NEW tab so the conversation is kept
+// (this chat lives inside the browse page and would reset if the visitor navigated away).
+function hrefOf(item) {
+  return item.url || item.path;
+}
+
+function MessageExtras({ links = [], sources = [] }) {
+  const usable = (arr) => arr.filter((i) => hrefOf(i));
+  const actions = usable(links);
+  const refs = usable(sources);
+  if (actions.length === 0 && refs.length === 0) return null;
+
+  const chip =
+    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ' +
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-white';
+
+  return (
+    <div className="mt-2.5 flex flex-col gap-2">
+      {actions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {actions.map((l) => (
+            <a
+              key={hrefOf(l)}
+              href={hrefOf(l)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${chip} bg-red-600 text-white hover:bg-red-700`}
+            >
+              {l.label}
+              <ExternalLink size={10} aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      )}
+
+      {refs.length > 0 && (
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">Sources</p>
+          <div className="flex flex-wrap gap-1.5">
+            {refs.map((s) => (
+              <a
+                key={s.id}
+                href={hrefOf(s)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${chip} border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400`}
+              >
+                {s.title}
+                <ExternalLink size={10} aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── Core send logic (module-level, no hooks) ──────────────────────────────
 // Defined outside the component so it has no closure over React state and
 // can be safely called from setInterval without ref or hoisting issues.
 // All mutable values are passed in explicitly as arguments.
 async function attemptSend(msg, isRetry, deps) {
-  const { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef } = deps;
+  const { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef, inFlightRef } = deps;
+
+  // A slow request must not be overtaken by the next retry tick: when the server finally wakes,
+  // parallel retries would all succeed and post duplicate replies.
+  if (inFlightRef.current) return;
+  inFlightRef.current = true;
 
   if (!isRetry) {
     setMessages((prev) => [...prev, { text: msg, sender: 'user' }]);
     setIsTyping(true);
   }
 
-  const result = await sendChatMessage(msg);
+  let result;
+  try {
+    result = await sendChatMessage(msg);
+  } finally {
+    inFlightRef.current = false;
+  }
 
   if (result.ok) {
     // ── Success ────────────────────────────────────────────────────────
@@ -35,7 +115,10 @@ async function attemptSend(msg, isRetry, deps) {
     pendingMsgRef.current = null;
     setServerState('idle');
     setIsTyping(false);
-    setMessages((prev) => [...prev, { text: result.reply, sender: 'bot' }]);
+    setMessages((prev) => [
+      ...prev,
+      { text: result.reply, sender: 'bot', sources: result.sources, links: result.links },
+    ]);
 
   } else if (result.coldStart) {
     // ── 503 Cold-start ─────────────────────────────────────────────────
@@ -54,10 +137,26 @@ async function attemptSend(msg, isRetry, deps) {
       ]);
 
       // deps object is stable across retries — refs are always current
+      let tries = 0;
       retryTimerRef.current = setInterval(() => {
-        if (pendingMsgRef.current) {
-          attemptSend(pendingMsgRef.current, true, deps);
+        if (!pendingMsgRef.current) return;
+
+        if (++tries > MAX_RETRIES) {
+          // Give up instead of retrying forever
+          clearInterval(retryTimerRef.current);
+          retryTimerRef.current = null;
+          pendingMsgRef.current = null;
+          setServerState('idle');
+          setMessages((prev) => [
+            ...prev,
+            {
+              text: "I couldn't reach the assistant. It may be down for a moment. Please try again shortly, or use the contact section of the portfolio.",
+              sender: 'bot',
+            },
+          ]);
+          return;
         }
+        attemptSend(pendingMsgRef.current, true, deps);
       }, RETRY_INTERVAL_MS);
     }
 
@@ -80,8 +179,8 @@ async function attemptSend(msg, isRetry, deps) {
   }
 }
 
-export default function Chatbot() {
-  const [isOpen, setIsOpen]           = useState(false);
+export default function Chatbot({ defaultOpen = false }) {
+  const [isOpen, setIsOpen]           = useState(defaultOpen);
   const [messages, setMessages]       = useState([INITIAL_MESSAGE]);
   const [input, setInput]             = useState('');
   const [isTyping, setIsTyping]       = useState(false);
@@ -91,9 +190,10 @@ export default function Chatbot() {
   const inputRef       = useRef(null);
   const retryTimerRef  = useRef(null);
   const pendingMsgRef  = useRef(null);
+  const inFlightRef    = useRef(false);
 
   // Stable deps object — refs are always current, setters never change
-  const deps = { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef };
+  const deps = { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef, inFlightRef };
 
   // ── Auto-scroll ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -105,9 +205,20 @@ export default function Chatbot() {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
 
+  // ── Escape closes the open chat panel ─────────────────────────────────
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
+
   // ── Cleanup retry timer on unmount ────────────────────────────────────
   useEffect(() => {
     return () => {
+      // Intentionally read at unmount: this ref holds a timer id (not a DOM node), and
+      // we need whichever interval is running *now*, not the one from first render.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       if (retryTimerRef.current) clearInterval(retryTimerRef.current);
     };
   }, []);
@@ -129,24 +240,12 @@ export default function Chatbot() {
     <>
       {/* ── Launcher ──────────────────────────────────────────────────── */}
       {!isOpen && (
-        <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
-          <div className="bg-white dark:bg-[#1f1f1f] border border-gray-200 dark:border-gray-700 rounded-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 shadow-sm whitespace-nowrap">
-            Need help exploring the portfolio?
-          </div>
-          <button
-            
-            onClick={() => setIsOpen(true)}
-            className="relative w-14 h-14 bg-red-600 hover:bg-red-700 text-white rounded-full flex items-center justify-center shadow-lg transition"
-          >
-            <MessageCircle size={24} />
-            <span className={`absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${statusLabel.dot}`} />
-          </button>
-        </div>
+        <ChatLauncherButton onClick={() => setIsOpen(true)} dotClass={statusLabel.dot} />
       )}
 
       {/* ── Chat panel ────────────────────────────────────────────────── */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 z-50 w-[360px] h-[500px] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700">
+        <div role="dialog" aria-label="Portfolio assistant" className="fixed bottom-6 right-6 z-50 w-[calc(100vw-2rem)] sm:w-[360px] h-[500px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700">
 
           {/* Header */}
           <div className="bg-[#141414] px-4 py-3 flex items-center gap-3 flex-shrink-0">
@@ -164,8 +263,10 @@ export default function Chatbot() {
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
+              aria-label="Close chat"
+              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <X size={14} className="text-gray-400" />
             </button>
@@ -175,18 +276,19 @@ export default function Chatbot() {
           <div className="flex gap-2 flex-wrap px-3 py-2.5 border-b border-gray-700 bg-[#1a1a1a] flex-shrink-0">
             {QUICK_CHIPS.map((chip) => (
               <button
-                key={chip}
-                onClick={() => handleSend(chip)}
+                key={chip.label}
+                type="button"
+                onClick={() => handleSend(chip.message)}
                 disabled={serverState === 'warming'}
                 className="text-[11px] px-3 py-1 rounded-full border border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 bg-transparent transition whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {chip}
+                {chip.label}
               </button>
             ))}
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto bg-[#141414] px-3.5 py-3 flex flex-col gap-2.5 scrollbar-hide">
+          <div role="log" aria-live="polite" className="flex-1 overflow-y-auto bg-[#141414] px-3.5 py-3 flex flex-col gap-2.5 scrollbar-hide">
             <p className="text-[10px] text-gray-600 text-center">Today</p>
 
             {messages.map((msg, idx) => (
@@ -213,6 +315,8 @@ export default function Chatbot() {
                     }`}
                 >
                   {msg.text}
+
+                  <MessageExtras links={msg.links} sources={msg.sources} />
                 </div>
               </div>
             ))}
@@ -246,6 +350,7 @@ export default function Chatbot() {
               <input
                 ref={inputRef}
                 type="text"
+                aria-label="Message the assistant"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
@@ -258,7 +363,9 @@ export default function Chatbot() {
                 disabled={isTyping || serverState === 'warming'}
               />
               <button
+                type="button"
                 onClick={() => handleSend()}
+                aria-label="Send message"
                 disabled={isTyping || !input.trim() || serverState === 'warming'}
                 className="w-8 h-8 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center flex-shrink-0 transition disabled:opacity-40"
               >

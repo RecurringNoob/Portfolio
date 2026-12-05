@@ -4,7 +4,11 @@ import { profiles } from '../data/profiles';
 
 function getInitialState() {
   const saved = localStorage.getItem('selectedProfile');
-  if (saved && profiles[saved]) return { key: saved, data: profiles[saved] };
+  // 'portfolio' used to be a selectable profile; it is now the home page (CV view),
+  // so a stale saved value must not be treated as a Netflix-side profile.
+  if (saved && saved !== 'portfolio' && profiles[saved]) {
+    return { key: saved, data: profiles[saved] };
+  }
   return { key: null, data: null };
 }
 

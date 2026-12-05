@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Play, Info } from 'lucide-react';
 
 export default function Billboard({ hero }) {
@@ -6,6 +7,10 @@ export default function Billboard({ hero }) {
       <img
         src={hero.image}
         alt={hero.title}
+        width={1200}
+        height={675}
+        fetchPriority="high"
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover brightness-90 contrast-110"
       />
       <div className="absolute inset-0 bg-linear-to-t from-[#141414] via-[#141414]/60 to-transparent" />
@@ -25,12 +30,20 @@ export default function Billboard({ hero }) {
             {hero.description}
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
-            <button className="flex items-center gap-2 bg-white text-black px-8 py-3 rounded-md font-bold hover:bg-white/80 transition">
+            <a
+              href="/resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 bg-white text-black px-8 py-3 rounded-md font-bold hover:bg-white/80 transition"
+            >
               <Play fill="black" size={22} /> Resume
-            </button>
-            <button className="flex items-center gap-2 bg-gray-500/60 text-white px-8 py-3 rounded-md font-bold hover:bg-gray-500/40 transition backdrop-blur-md">
+            </a>
+            <Link
+              to="/"
+              className="flex items-center gap-2 bg-gray-500/60 text-white px-8 py-3 rounded-md font-bold hover:bg-gray-500/40 transition backdrop-blur-md"
+            >
               <Info size={22} /> About Me
-            </button>
+            </Link>
           </div>
         </div>
       </div>

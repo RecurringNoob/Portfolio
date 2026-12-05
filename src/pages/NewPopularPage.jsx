@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, TrendingUp, Star, Zap } from 'lucide-react';
 import { useProfile } from '../contexts/useProfile.js';
+
+// Animated, keyboard-accessible link (cards are real links: Tab, Enter, middle-click)
+const MotionLink = motion.create(Link);
 
 export default function NewPopularPage() {
   const navigate  = useNavigate();
@@ -64,17 +67,17 @@ export default function NewPopularPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {top.map((project, i) => (
-                <motion.div
+                <MotionLink
                   key={project.id}
+                  to={`/project/${project.id}`}
                   initial={{ opacity: 0, y: 30 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.1, duration: 0.4 }}
                   whileHover={{ scale: 1.02 }}
-                  onClick={() => navigate(`/project/${project.id}`)}
-                  className="relative cursor-pointer group rounded-xl overflow-hidden border border-white/5 hover:border-white/20 transition-all hover:shadow-2xl"
+                  className="relative block group rounded-xl overflow-hidden border border-white/5 hover:border-white/20 transition-all hover:shadow-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {/* Rank number watermark */}
-                  <div className="absolute -left-2 bottom-12 z-10 text-[120px] font-black leading-none text-white/5 select-none pointer-events-none">
+                  <div aria-hidden="true" className="absolute -left-2 bottom-12 z-10 text-[120px] font-black leading-none text-white/5 select-none pointer-events-none">
                     {i + 1}
                   </div>
 
@@ -83,7 +86,11 @@ export default function NewPopularPage() {
                     {project.image ? (
                       <img
                         src={project.image}
-                        alt={project.title}
+                        alt=""
+                        width={400}
+                        height={225}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     ) : (
@@ -108,7 +115,7 @@ export default function NewPopularPage() {
                       )}
                     </div>
                   </div>
-                </motion.div>
+                </MotionLink>
               ))}
             </div>
           </section>
@@ -122,14 +129,14 @@ export default function NewPopularPage() {
             </h2>
             <div className="space-y-2">
               {rest.map((project, i) => (
-                <motion.div
+                <MotionLink
                   key={project.id}
+                  to={`/project/${project.id}`}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.3 + i * 0.05, duration: 0.3 }}
                   whileHover={{ x: 6 }}
-                  onClick={() => navigate(`/project/${project.id}`)}
-                  className="flex items-center gap-5 p-3 rounded-lg hover:bg-white/5 cursor-pointer group transition-all border border-transparent hover:border-white/10"
+                  className="flex items-center gap-5 p-3 rounded-lg hover:bg-white/5 group transition-all border border-transparent hover:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {/* Rank */}
                   <span className="text-2xl font-black text-gray-700 w-8 text-center shrink-0 group-hover:text-gray-500 transition">
@@ -139,7 +146,7 @@ export default function NewPopularPage() {
                   {/* Thumbnail */}
                   <div className="w-24 h-14 rounded overflow-hidden shrink-0">
                     {project.image ? (
-                      <img src={project.image} alt={project.title} className="w-full h-full object-cover" />
+                      <img src={project.image} alt="" width={96} height={56} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full bg-gray-800" />
                     )}
@@ -160,7 +167,7 @@ export default function NewPopularPage() {
                     )}
                     <span className="text-gray-600 text-xs">{project.year}</span>
                   </div>
-                </motion.div>
+                </MotionLink>
               ))}
             </div>
           </section>

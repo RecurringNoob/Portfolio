@@ -23,7 +23,12 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // Without eslint-plugin-react, ESLint cannot see JSX usage such as <motion.div> or
+    // <Icon />, so those names are exempted instead of being reported as unused.
+    'no-unused-vars': ['error', {
+      varsIgnorePattern: '^(motion|[A-Z_])',
+      argsIgnorePattern: '^[A-Z_]',
+    }],
     },
   },
 ])

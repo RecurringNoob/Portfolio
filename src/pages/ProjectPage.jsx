@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useProfile } from '../contexts/useProfile';
+import { getProject, profiles } from '../data/profiles';
+import MyListButton from '../components/MyListButton.jsx';
 import {
-  Play, ArrowLeft, Plus, ThumbsUp, Github,
+  Play, ArrowLeft, ThumbsUp, Github,
   ChevronLeft, ChevronRight, X, ChevronDown
 } from 'lucide-react';
 
@@ -14,7 +16,7 @@ function GalleryStrip({ images, title }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-2xl font-bold border-b border-gray-700 pb-4">Screenshots</h3>
+      <h2 className="text-2xl font-bold border-b border-gray-700 pb-4">Screenshots</h2>
 
       <div className="flex gap-4 overflow-x-auto pb-3 scrollbar-hide">
         {images.map((src, i) => (
@@ -26,6 +28,10 @@ function GalleryStrip({ images, title }) {
             <img
               src={src}
               alt={`${title} screenshot ${i + 1}`}
+              width={256}
+              height={160}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
             />
             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
@@ -114,7 +120,7 @@ function CaseStudy({ caseStudy }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-2xl font-bold border-b border-gray-700 pb-4">Case Study</h3>
+      <h2 className="text-2xl font-bold border-b border-gray-700 pb-4">Case Study</h2>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {cols.map(({ label, color, border, bg, content }) => (
           <div
@@ -155,7 +161,7 @@ function VideoEmbed({ videoUrl, title }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-2xl font-bold border-b border-gray-700 pb-4">Demo</h3>
+      <h2 className="text-2xl font-bold border-b border-gray-700 pb-4">Demo</h2>
       {embedUrl ? (
         <div className="relative w-full rounded-xl overflow-hidden" style={{ paddingTop: '56.25%' }}>
           <iframe
@@ -189,7 +195,7 @@ function ArchitectureSection({ architecture }) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-2xl font-bold border-b border-gray-700 pb-4">System Architecture</h3>
+      <h2 className="text-2xl font-bold border-b border-gray-700 pb-4">System Architecture</h2>
       <div className="space-y-4">
         {description && (
           <p className="text-gray-300 leading-relaxed">{description}</p>
@@ -199,6 +205,8 @@ function ArchitectureSection({ architecture }) {
             <img
               src={image}
               alt="System architecture diagram"
+              loading="lazy"
+              decoding="async"
               className="w-full object-contain bg-[#1a1a1a]"
             />
           </div>
@@ -232,6 +240,10 @@ function FeatureAccordion({ features, projectImage }) {
               <div className="w-full md:w-48 h-28 bg-gray-800 rounded relative overflow-hidden shrink-0">
                 <img
                   src={projectImage}
+                  width={192}
+                  height={112}
+                  loading="lazy"
+                  decoding="async"
                   className={`w-full h-full object-cover transition duration-300
                     ${isOpen ? 'opacity-100 scale-105' : 'opacity-60'}`}
                   alt=""
@@ -244,7 +256,7 @@ function FeatureAccordion({ features, projectImage }) {
               {/* Title row */}
               <div className="flex flex-col justify-center flex-1 min-w-0">
                 <div className="flex justify-between items-start gap-2 mb-2">
-                  <h4 className="font-bold text-base md:text-lg leading-snug">{feature.title}</h4>
+                  <h3 className="font-bold text-base md:text-lg leading-snug">{feature.title}</h3>
                   <div className="flex items-center gap-3 shrink-0">
                     <span className="text-sm text-gray-400 whitespace-nowrap">{feature.duration}</span>
                     <ChevronDown
@@ -281,20 +293,29 @@ export default function ProjectPage() {
   const navigate = useNavigate();
   const { profile } = useProfile();
 
-  let project = null;
-  let sectionTitle = '';
-  profile?.sections?.forEach((section) => {
-    const found = section.projects.find((p) => p.id === id);
-    if (found) {
-      project = found;
-      sectionTitle = section.title;
-    }
-  });
+  // Look the project up across ALL profiles so shared links work for visitors
+  // who have no profile selected (or a different one).
+  const project = getProject(id);
 
-  const relatedProjects =
-    profile?.sections
-      ?.find((s) => s.title === sectionTitle)
-      ?.projects.filter((p) => p.id !== id) || [];
+  // "More like this": prefer the active profile's section, then fall back to
+  // the other profiles (CV last, since its rows are not project lists).
+  const findSection = (p) =>
+    p?.sections?.find((s) => s.projects.some((x) => x.id === id));
+  const section =
+    findSection(profile) ??
+    ['fullstack', 'aiml', 'personal', 'portfolio']
+      .map((key) => findSection(profiles[key]))
+      .find(Boolean);
+  const relatedProjects = section
+    ? section.projects.filter((p) => p.id !== id)
+    : [];
+
+  // Go back to wherever the visitor came from (CV, browse, another project...);
+  // for a direct visit, fall back to the right home for them.
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(profile ? '/browse' : '/');
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -304,8 +325,8 @@ export default function ProjectPage() {
     return (
       <div className="min-h-screen bg-[#141414] text-white flex items-center justify-center">
         <p>Project not found.</p>
-        <button onClick={() => navigate('/browse')} className="ml-4 underline">
-          Go back
+        <button onClick={() => navigate('/')} className="ml-4 underline">
+          Go home
         </button>
       </div>
     );
@@ -328,6 +349,10 @@ export default function ProjectPage() {
           <img
             src={project.image}
             alt={project.title}
+            width={1200}
+            height={675}
+            fetchPriority="high"
+            decoding="async"
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-linear-to-t from-[#141414] via-[#141414]/30 to-black/60" />
@@ -336,12 +361,12 @@ export default function ProjectPage() {
 
         <div className="relative z-10 px-4 md:px-10 pt-6">
           <button
-            onClick={() => navigate('/browse')}
+            onClick={goBack}
             className="inline-flex items-center gap-2 text-white/80 hover:text-white transition
                        bg-black/50 px-4 py-2 rounded-full backdrop-blur-md"
           >
             <ArrowLeft size={20} />
-            <span className="font-bold">Back to Browse</span>
+            <span className="font-bold">Back</span>
           </button>
         </div>
 
@@ -377,11 +402,14 @@ export default function ProjectPage() {
             >
               <Github size={22} /> Source Code
             </a>
-            <button className="p-3 border-2 border-gray-500/50 rounded-full hover:border-white transition">
-              <Plus size={20} />
-            </button>
-            <button className="p-3 border-2 border-gray-500/50 rounded-full hover:border-white transition">
-              <ThumbsUp size={20} />
+            <MyListButton projectId={project.id} size={34} />
+            <button
+              type="button"
+              aria-label="Like"
+              title="Like"
+              className="p-3 border-2 border-gray-500/50 rounded-full hover:border-white transition"
+            >
+              <ThumbsUp size={20} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -404,7 +432,7 @@ export default function ProjectPage() {
           {project.features?.length > 0 && (
             <div>
               <div className="flex items-center justify-between border-b border-gray-700 pb-4 mb-6">
-                <h3 className="text-2xl font-bold">Key Milestones</h3>
+                <h2 className="text-2xl font-bold">Key Milestones</h2>
                 <span className="text-lg text-gray-400">{project.title}</span>
               </div>
               <FeatureAccordion features={project.features} projectImage={project.image} />
@@ -469,20 +497,20 @@ export default function ProjectPage() {
       {/* ── More Like This ── */}
       {relatedProjects.length > 0 && (
         <div className="px-6 md:px-16 pb-20 border-t-2 border-[#404040] pt-10 mx-6 md:mx-16">
-          <h3 className="text-2xl font-bold mb-6">More Like This</h3>
+          <h2 className="text-2xl font-bold mb-6">More Like This</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {relatedProjects.slice(0, 4).map((p) => (
-              <div
+              <Link
                 key={p.id}
-                onClick={() => navigate(`/project/${p.id}`)}
-                className="bg-[#2f2f2f] rounded-md overflow-hidden cursor-pointer hover:scale-105 transition duration-300 group"
+                to={`/project/${p.id}`}
+                className="block bg-[#2f2f2f] rounded-md overflow-hidden hover:scale-105 focus-visible:scale-105 transition duration-300 group focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <div className="h-32 md:h-40 relative">
-                  <img src={p.image} className="w-full h-full object-cover" alt={p.title} />
+                  <img src={p.image} width={320} height={160} loading="lazy" decoding="async" className="w-full h-full object-cover" alt="" />
                   <span className="absolute top-2 right-2 text-[10px] font-bold bg-black/60 px-1 py-0.5 rounded text-white">
                     {p.category}
                   </span>
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition">
                     <div className="bg-white rounded-full p-2">
                       <Play fill="black" size={16} className="text-black" />
                     </div>
@@ -495,7 +523,7 @@ export default function ProjectPage() {
                   </div>
                   <p className="text-sm font-semibold text-white line-clamp-2">{p.title}</p>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>

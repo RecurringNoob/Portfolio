@@ -1,10 +1,19 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Play, ThumbsUp } from 'lucide-react';
-import { MyListButton } from '../pages/MyListPage.jsx';
+import MyListButton from './MyListButton.jsx';
 
 export default function ProjectModal({ project, onClose }) {
   const navigate = useNavigate();
+
+  // Escape closes the dialog
+  useEffect(() => {
+    if (!project) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [project, onClose]);
 
   const handlePlay = () => {
     navigate(`/project/${project.id}`);
@@ -32,13 +41,18 @@ export default function ProjectModal({ project, onClose }) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 20 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={project.title}
               className="relative w-full max-w-lg bg-[#181818] rounded-xl overflow-hidden shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Close button */}
               <button
+                type="button"
+                autoFocus
                 onClick={onClose}
-                className="absolute top-3 right-3 z-10 bg-black/60 hover:bg-black/80 rounded-full p-1.5 text-gray-400 hover:text-white transition"
+                className="absolute top-3 right-3 z-10 bg-black/60 hover:bg-black/80 rounded-full p-1.5 text-gray-400 hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Close"
               >
                 <X size={16} />
@@ -50,6 +64,9 @@ export default function ProjectModal({ project, onClose }) {
                   <img
                     src={project.image}
                     alt={project.title}
+                    width={512}
+                    height={288}
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -82,6 +99,7 @@ export default function ProjectModal({ project, onClose }) {
                     whileHover={{ scale: 1.15 }}
                     whileTap={{ scale: 0.9 }}
                     className="rounded-full border-2 border-gray-400 text-gray-300 hover:border-white hover:text-white p-1 transition-colors"
+                    aria-label="Like"
                     title="Like"
                   >
                     <ThumbsUp size={14} />

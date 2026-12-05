@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Search, Filter, X, ExternalLink } from 'lucide-react';
 import { useProfile } from '../contexts/useProfile.js';
-import { MyListButton } from './MyListPage.jsx';
+import { profiles } from '../data/profiles';
+import MyListButton from '../components/MyListButton.jsx';
 import { motion } from 'framer-motion';
 const CATEGORY_ALL = 'All';
 
@@ -28,11 +29,15 @@ export default function ProjectsPage() {
     }
   };
 
+  // With a profile: that profile's projects. Without one (e.g. a shared /projects link):
+  // everything, de-duplicated, so the page is never empty.
   const allProjects = useMemo(() => {
-    if (!profile?.sections) return [];
-    return profile.sections.flatMap((sec) =>
-      (sec.projects || []).map((p) => ({ ...p, sectionTitle: sec.title }))
-    );
+    const sections = profile?.sections
+      ?? ['fullstack', 'aiml', 'personal'].flatMap((key) => profiles[key].sections);
+    const seen = new Set();
+    return sections
+      .flatMap((sec) => (sec.projects || []).map((p) => ({ ...p, sectionTitle: sec.title })))
+      .filter((p) => (seen.has(p.id) ? false : seen.add(p.id)));
   }, [profile]);
 
   const allTags = useMemo(() => {
@@ -56,14 +61,6 @@ export default function ProjectsPage() {
     });
   }, [allProjects, search, activeTag]);
 
-  if (!profile) {
-    return (
-      <div className="min-h-screen bg-[#141414] flex items-center justify-center text-white">
-        <p className="text-gray-400">No profile selected.</p>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-[#141414] text-white pb-20">
 
@@ -71,11 +68,12 @@ export default function ProjectsPage() {
       <div className="sticky top-0 z-40 bg-[#141414]/95 backdrop-blur-sm border-b border-white/5 px-4 md:px-12 py-4 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <button
-            onClick={() => navigate('/browse')}
+            type="button"
+            onClick={() => navigate(profile ? '/browse' : '/')}
             className="flex items-center gap-2 text-gray-400 hover:text-white transition text-sm"
           >
-            <ArrowLeft size={18} />
-            Back to Browse
+            <ArrowLeft size={18} aria-hidden="true" />
+            {profile ? 'Back to Browse' : 'Back to CV'}
           </button>
           <h1 className="text-lg font-bold tracking-wide">All Projects</h1>
           <span className="text-sm text-gray-500">{filtered.length} result{filtered.length !== 1 ? 's' : ''}</span>
@@ -83,18 +81,21 @@ export default function ProjectsPage() {
 
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Search input */}
-          <div className="relative flex-1 max-w-sm">
+          <div className="relative w-full sm:w-72 sm:shrink-0 sm:self-start">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input
               type="text"
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
+              aria-label="Search projects"
               placeholder="Search projects, skills, tags…"
               className="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-8 py-2 text-sm text-white placeholder-gray-500 outline-none focus:border-emerald-500 transition"
             />
             {search && (
               <button
+                type="button"
                 onClick={() => handleSearchChange('')}
+                aria-label="Clear search"
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition"
               >
                 <X size={14} />
@@ -107,6 +108,8 @@ export default function ProjectsPage() {
             {allTags.map((tag) => (
               <button
                 key={tag}
+                type="button"
+                aria-pressed={activeTag === tag}
                 onClick={() => setActiveTag(tag)}
                 className={`px-3 py-1 rounded-full text-xs font-medium border transition-all duration-200
                   ${activeTag === tag
@@ -150,7 +153,6 @@ export default function ProjectsPage() {
                   key={project.id}
                   project={project}
                   index={i}
-                  onClick={() => navigate(`/project/${project.id}`)}
                 />
               ))}
             </motion.div>
@@ -162,7 +164,9 @@ export default function ProjectsPage() {
 }
 
 // ─── Card with MyListButton ────────────────────────────────────────────────
-function ProjectCard({ project, index, onClick }) {
+// The whole card is a real link (keyboard, middle-click and "copy link" all work).
+// The My List button is a sibling, not a child, so interactive elements never nest.
+function ProjectCard({ project, index }) {
   return (
     <motion.div
       layout
@@ -171,63 +175,66 @@ function ProjectCard({ project, index, onClick }) {
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.25, delay: Math.min(index * 0.04, 0.4) }}
       whileHover={{ scale: 1.04, zIndex: 10 }}
-      onClick={onClick}
-      className="relative group cursor-pointer rounded-lg overflow-hidden bg-[#181818] border border-white/5 hover:border-white/20 transition-all duration-300 hover:shadow-2xl"
+      className="relative group rounded-lg overflow-hidden bg-[#181818] border border-white/5 hover:border-white/20 focus-within:border-white/40 transition-all duration-300 hover:shadow-2xl"
     >
-      {/* MyListButton — top-right, appears on hover */}
-      <div
-        className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-        onClick={(e) => e.stopPropagation()}
+      <Link
+        to={`/project/${project.id}`}
+        className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
       >
-        <MyListButton projectId={project.id} size={20} />
-      </div>
+        {/* Thumbnail */}
+        <div className="aspect-video relative overflow-hidden">
+          {project.image ? (
+            <img
+              src={project.image}
+              alt=""
+              width={320}
+              height={180}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+            />
+          ) : (
+            <div className="w-full h-full bg-linear-to-br from-gray-800 to-gray-900 flex items-center justify-center">
+              <ExternalLink size={28} className="text-gray-600" aria-hidden="true" />
+            </div>
+          )}
 
-      {/* Thumbnail */}
-      <div className="aspect-video relative overflow-hidden">
-        {project.image ? (
-          <img
-            src={project.image}
-            alt={project.title}
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-          />
-        ) : (
-          <div className="w-full h-full bg-linear-to-br from-gray-800 to-gray-900 flex items-center justify-center">
-            <ExternalLink size={28} className="text-gray-600" />
+          {/* Tech stack overlay: hover/focus only (the title and year are always visible below) */}
+          <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3">
+            <div className="flex gap-1 flex-wrap">
+              {project.technologies?.slice(0, 3).map((t) => (
+                <span key={t} className="text-[10px] bg-white/10 rounded px-1.5 py-0.5 text-gray-200">
+                  {t}
+                </span>
+              ))}
+            </div>
           </div>
-        )}
 
-        {/* Tech stack overlay on hover */}
-        <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3">
-          <div className="flex gap-1 flex-wrap">
-            {project.technologies?.slice(0, 3).map((t) => (
-              <span key={t} className="text-[10px] bg-white/10 rounded px-1.5 py-0.5 text-gray-200">
-                {t}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Match badge */}
-        {project.match && (
-          <span className="absolute top-2 left-2 text-[10px] font-bold text-emerald-400 bg-black/60 rounded px-1.5 py-0.5">
-            {project.match}
-          </span>
-        )}
-      </div>
-
-      {/* Footer */}
-      <div className="p-3">
-        <p className="text-sm font-semibold text-white truncate">{project.title}</p>
-        <div className="flex items-center justify-between mt-1">
-          <span className="text-[11px] text-gray-500">{project.year}</span>
-          {project.category && (
-            <span className="text-[10px] bg-white/5 text-gray-400 rounded px-1.5 py-0.5">
-              {project.category}
+          {/* Match badge */}
+          {project.match && (
+            <span className="absolute top-2 left-2 text-[10px] font-bold text-emerald-400 bg-black/60 rounded px-1.5 py-0.5">
+              {project.match}
             </span>
           )}
         </div>
+
+        {/* Footer */}
+        <div className="p-3">
+          <p className="text-sm font-semibold text-white truncate">{project.title}</p>
+          <div className="flex items-center justify-between mt-1">
+            <span className="text-[11px] text-gray-500">{project.year}</span>
+            {project.category && (
+              <span className="text-[10px] bg-white/5 text-gray-400 rounded px-1.5 py-0.5">
+                {project.category}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+
+      {/* My List: appears on hover/focus with a mouse, always visible on touch */}
+      <div className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100 transition-opacity duration-200">
+        <MyListButton projectId={project.id} size={20} />
       </div>
     </motion.div>
   );

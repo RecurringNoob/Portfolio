@@ -1,91 +1,63 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMemo, useRef, useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, BookmarkX, Plus, Check, ListVideo } from 'lucide-react';
-import { useProfile } from '../contexts/useProfile.js';
+import { ArrowLeft, BookmarkX, Plus, ListVideo, Share2, Check } from 'lucide-react';
+import { useMyList } from '../hooks/useMyList.js';
+import { getProject } from '../data/profiles';
 
-// ─── Shared module-level store ─────────────────────────────────────────────
-// Using a module singleton ensures every useMyList() instance across the app
-// reads and writes the SAME list without needing a separate Context.
-const STORAGE_KEY = 'portfolio_my_list';
+const MAX_SHARED = 40;
 
-let _list = (() => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
-  catch { return []; }
-})();
+// ?ids=a,b,c → validated, de-duplicated, capped list of ids
+const parseIds = (raw) => [
+  ...new Set(
+    (raw || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((id) => /^[\w-]+$/.test(id))
+  ),
+].slice(0, MAX_SHARED);
 
-const _listeners = new Set();
+// Resolve against ALL profiles, so a saved/shared id never silently disappears
+const resolveProjects = (ids) => ids.map(getProject).filter(Boolean);
 
-function _notify() {
-  _listeners.forEach((fn) => fn([..._list]));
-}
-
-function _save(next) {
-  _list = next;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  _notify();
-}
-
-// ─── Hook ──────────────────────────────────────────────────────────────────
-export function useMyList() {
-  const [list, setList] = useState([..._list]);
-
-  useEffect(() => {
-    _listeners.add(setList);
-    return () => _listeners.delete(setList);
-  }, []);
-
-  const add    = (id) => { if (!_list.includes(id)) _save([..._list, id]); };
-  const remove = (id) => _save(_list.filter((x) => x !== id));
-  const toggle = (id) => (_list.includes(id) ? remove(id) : add(id));
-  const has    = (id) => list.includes(id);
-
-  return { list, add, remove, toggle, has };
-}
-
-// ─── MyListButton ──────────────────────────────────────────────────────────
-// Drop this onto any project card. Clicking never bubbles to the card's onClick.
-export function MyListButton({ projectId, size = 20 }) {
-  const { has, toggle } = useMyList();
-  const saved = has(projectId);
-
-  return (
-    <motion.button
-      onClick={(e) => { e.stopPropagation(); toggle(projectId); }}
-      whileHover={{ scale: 1.15 }}
-      whileTap={{ scale: 0.9 }}
-      title={saved ? 'Remove from My List' : 'Add to My List'}
-      className={`rounded-full border-2 p-1 transition-colors duration-200
-        ${saved
-          ? 'border-white bg-white text-black'
-          : 'border-gray-400 text-gray-300 hover:border-white hover:text-white'
-        }`}
-    >
-      {saved
-        ? <Check size={size - 4} strokeWidth={3} />
-        : <Plus  size={size - 4} />
-      }
-    </motion.button>
-  );
-}
-
-// ─── Page ──────────────────────────────────────────────────────────────────
+// One page, two modes:
+//   /my-list  → your own list (needs a profile, editable, can be shared)
+//   /list?ids → a read-only list someone shared with you (no profile needed)
 export default function MyListPage() {
-  const navigate    = useNavigate();
-  const { profile } = useProfile();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
   const { list, remove } = useMyList();
 
-  const allProjects = useMemo(() => {
-    if (!profile?.sections) return [];
-    return profile.sections.flatMap((sec) => sec.projects || []);
-  }, [profile]);
+  const isShared = pathname === '/list';
+  const ids = isShared ? parseIds(params.get('ids')) : list;
+  const idsKey = ids.join(',');
 
   const saved = useMemo(
-    () => allProjects.filter((p) => list.includes(p.id)),
-    [allProjects, list]
+    () => resolveProjects(idsKey ? idsKey.split(',') : []),
+    [idsKey]
   );
 
-  if (!profile) return null;
+  // ── Share my list ────────────────────────────────────────────────────
+  const [copied, setCopied] = useState(false);
+  const [manualUrl, setManualUrl] = useState('');
+  const copyTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  const shareUrl = `${window.location.origin}/list?ids=${list.join(',')}`;
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setManualUrl('');
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard blocked (insecure context / permissions): show the link to copy by hand
+      setManualUrl(shareUrl);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#141414] text-white pb-20">
@@ -93,23 +65,62 @@ export default function MyListPage() {
       {/* Header */}
       <div className="px-4 md:px-12 pt-8 pb-6 border-b border-white/5">
         <button
-          onClick={() => navigate('/browse')}
+          type="button"
+          onClick={() => navigate(isShared ? '/' : '/browse')}
           className="flex items-center gap-2 text-gray-400 hover:text-white transition text-sm mb-6"
         >
-          <ArrowLeft size={18} />
-          Back to Browse
+          <ArrowLeft size={18} aria-hidden="true" />
+          {isShared ? 'Back to CV' : 'Back to Browse'}
         </button>
-        <div className="flex items-center gap-3">
-          <ListVideo size={28} className="text-emerald-400" />
-          <div>
-            <h1 className="text-2xl font-black tracking-tight">My List</h1>
-            <p className="text-gray-400 text-sm mt-0.5">
-              {saved.length === 0
-                ? 'No saved projects yet'
-                : `${saved.length} saved project${saved.length !== 1 ? 's' : ''}`}
-            </p>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <ListVideo size={28} className="text-emerald-400" aria-hidden="true" />
+            <div>
+              <h1 className="text-2xl font-black tracking-tight">
+                {isShared ? 'Shared List' : 'My List'}
+              </h1>
+              <p className="text-gray-400 text-sm mt-0.5">
+                {saved.length === 0
+                  ? (isShared ? 'Nothing to show' : 'No saved projects yet')
+                  : `${saved.length} ${isShared ? '' : 'saved '}project${saved.length !== 1 ? 's' : ''}${isShared ? ' picked from this portfolio' : ''}`}
+              </p>
+            </div>
           </div>
+
+          {!isShared && saved.length > 0 && (
+            <div className="flex flex-col items-end gap-2">
+              <button
+                type="button"
+                onClick={handleShare}
+                className="flex items-center gap-2 px-4 py-2 rounded-full border border-white/25 text-sm font-semibold text-gray-200 hover:text-white hover:border-white/60 transition"
+              >
+                {copied
+                  ? <Check size={16} aria-hidden="true" className="text-emerald-400" />
+                  : <Share2 size={16} aria-hidden="true" />}
+                {copied ? 'Link copied' : 'Share my list'}
+              </button>
+              <span role="status" aria-live="polite" className="sr-only">
+                {copied ? 'Link to your list copied to the clipboard' : ''}
+              </span>
+            </div>
+          )}
         </div>
+
+        {manualUrl && (
+          <div className="mt-4 max-w-xl">
+            <label htmlFor="share-url" className="block text-xs text-gray-400 mb-1">
+              Copy this link to share your list:
+            </label>
+            <input
+              id="share-url"
+              readOnly
+              value={manualUrl}
+              onFocus={(e) => e.target.select()}
+              className="w-full bg-white/5 border border-white/15 rounded-lg px-3 py-2 text-sm text-white"
+            />
+          </div>
+        )}
       </div>
 
       <div className="px-4 md:px-12 mt-8">
@@ -121,17 +132,32 @@ export default function MyListPage() {
               animate={{ opacity: 1 }}
               className="flex flex-col items-center justify-center py-32 text-center"
             >
-              <ListVideo size={56} className="text-gray-700 mb-4" />
-              <p className="text-gray-400 text-lg font-semibold">Your list is empty</p>
-              <p className="text-gray-600 text-sm mt-2 max-w-xs">
-                Hit the <Plus size={12} className="inline" /> button on any project card to save it here.
-              </p>
-              <button
-                onClick={() => navigate('/browse')}
-                className="mt-6 px-5 py-2 bg-white text-black rounded-lg text-sm font-semibold hover:bg-gray-200 transition"
-              >
-                Browse Projects
-              </button>
+              <ListVideo size={56} className="text-gray-700 mb-4" aria-hidden="true" />
+              {isShared ? (
+                <>
+                  <p className="text-gray-400 text-lg font-semibold">This list is empty or the link is invalid</p>
+                  <Link
+                    to="/"
+                    className="mt-6 px-5 py-2 bg-white text-black rounded-lg text-sm font-semibold hover:bg-gray-200 transition"
+                  >
+                    Open the portfolio
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <p className="text-gray-400 text-lg font-semibold">Your list is empty</p>
+                  <p className="text-gray-600 text-sm mt-2 max-w-xs">
+                    Hit the <Plus size={12} className="inline" aria-hidden="true" /> button on any project card to save it here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/browse')}
+                    className="mt-6 px-5 py-2 bg-white text-black rounded-lg text-sm font-semibold hover:bg-gray-200 transition"
+                  >
+                    Browse Projects
+                  </button>
+                </>
+              )}
             </motion.div>
           ) : (
             <motion.div
@@ -146,31 +172,25 @@ export default function MyListPage() {
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.2 } }}
                   transition={{ delay: i * 0.05, duration: 0.3 }}
-                  className="relative group cursor-pointer rounded-lg overflow-hidden bg-[#181818] border border-white/5 hover:border-white/20 transition-all hover:shadow-2xl"
+                  className="relative group rounded-lg overflow-hidden bg-[#181818] border border-white/5 hover:border-white/20 focus-within:border-white/40 transition-all hover:shadow-2xl"
                 >
-                  {/* Remove button (top-right, hover-reveal) */}
-                  <motion.button
-                    onClick={(e) => { e.stopPropagation(); remove(project.id); }}
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                    className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/70 rounded-full p-1 text-gray-400 hover:text-[#E50914]"
-                    title="Remove from My List"
+                  <Link
+                    to={`/project/${project.id}`}
+                    className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
                   >
-                    <BookmarkX size={15} />
-                  </motion.button>
-
-                  <div onClick={() => navigate(`/project/${project.id}`)}>
                     <div className="aspect-video overflow-hidden">
                       {project.image ? (
                         <img
                           src={project.image}
-                          alt={project.title}
+                          alt=""
+                          width={320}
+                          height={180}
                           loading="lazy"
                           decoding="async"
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                         />
                       ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-gray-800 to-gray-900" />
+                        <div className="w-full h-full bg-linear-to-br from-gray-800 to-gray-900" />
                       )}
                     </div>
                     <div className="p-3">
@@ -184,7 +204,22 @@ export default function MyListPage() {
                         )}
                       </div>
                     </div>
-                  </div>
+                  </Link>
+
+                  {/* Remove (own list only): shown on hover/focus, always visible without hover */}
+                  {!isShared && (
+                    <motion.button
+                      type="button"
+                      onClick={() => remove(project.id)}
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.9 }}
+                      aria-label={`Remove ${project.title} from My List`}
+                      title="Remove from My List"
+                      className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100 transition-opacity duration-200 bg-black/70 rounded-full p-1 text-gray-300 hover:text-[#E50914] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                      <BookmarkX size={15} aria-hidden="true" />
+                    </motion.button>
+                  )}
                 </motion.div>
               ))}
             </motion.div>

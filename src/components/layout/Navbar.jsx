@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, Bell, User, Terminal as TerminalIcon,
   LogOut, ChevronDown, X, Menu, Home, Folder,
-  TrendingUp, ListVideo,
+  TrendingUp, ListVideo, FileText,
 } from 'lucide-react';
 import { useProfile } from '../../contexts/useProfile.js';
 
@@ -38,6 +38,21 @@ export default function Navbar({ profileColor, onTerminal }) {
   useEffect(() => {
     if (searchOpen && searchRef.current) searchRef.current.focus();
   }, [searchOpen]);
+
+  // ── "/" opens search (desktop), like GitHub/YouTube — unless typing in a field ──
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = document.activeElement;
+      const typing = el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+      if (typing) return;
+      if (!window.matchMedia('(min-width: 640px)').matches) return; // desktop search only
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // ── Close profile menu on outside click ───────────────────────────────
   useEffect(() => {
@@ -89,11 +104,12 @@ export default function Navbar({ profileColor, onTerminal }) {
     { label: 'Projects',      path: '/projects',     icon: Folder     },
     { label: 'New & Popular', path: '/new-popular',  icon: TrendingUp },
     { label: 'My List',       path: '/my-list',      icon: ListVideo  },
+    { label: 'CV',            path: '/',             icon: FileText   },
   ];
 
   const isActive = (path) =>
-    path === '/browse'
-      ? location.pathname === '/browse'
+    path === '/browse' || path === '/'
+      ? location.pathname === path
       : location.pathname.startsWith(path);
 
   // Navigate to /projects with query so ProjectsPage handles live filtering
@@ -170,6 +186,7 @@ export default function Navbar({ profileColor, onTerminal }) {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') submitSearch(); }}
+                    aria-label="Search projects"
                     placeholder="Search projects, skills…"
                     className="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-gray-500 outline-none focus:border-emerald-500 transition"
                   />
@@ -256,14 +273,16 @@ export default function Navbar({ profileColor, onTerminal }) {
           </motion.button>
 
           {/* Logo */}
-          <motion.span
+          <motion.button
+            type="button"
+            aria-label="Portfolio home"
             onClick={() => navigate('/browse')}
             className="text-[#E50914] text-2xl md:text-3xl font-extrabold tracking-tighter cursor-pointer select-none"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.97 }}
           >
             PORTFOLIO
-          </motion.span>
+          </motion.button>
 
           {/* Desktop nav links */}
           <div className="hidden lg:flex gap-1 text-sm font-light text-gray-200">
@@ -306,15 +325,19 @@ export default function Navbar({ profileColor, onTerminal }) {
                 <Search size={15} className="text-gray-400 shrink-0" />
                 <input
                   ref={searchRef}
+                  autoFocus
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') submitSearch(); }}
+                  aria-label="Search projects"
                   placeholder="Titles, skills, tags…"
                   className="bg-transparent text-white text-sm placeholder-gray-500 outline-none w-full"
                 />
                 <button
+                  type="button"
                   onClick={() => { setSearchOpen(false); setSearchQuery(''); }}
+                  aria-label="Close search"
                   className="text-gray-400 hover:text-white transition shrink-0"
                 >
                   <X size={14} />
@@ -327,9 +350,12 @@ export default function Navbar({ profileColor, onTerminal }) {
                 className="text-emerald-400 hover:text-emerald-300 transition p-1 rounded"
                 whileHover={{ scale: 1.15 }}
                 whileTap={{ scale: 0.9 }}
-                title="Search"
+                type="button"
+                aria-label="Search"
+                aria-keyshortcuts="/"
+                title="Search (press /)"
               >
-                <Search size={22} />
+                <Search size={22} aria-hidden="true" />
               </motion.button>
             )}
           </AnimatePresence>
@@ -340,6 +366,8 @@ export default function Navbar({ profileColor, onTerminal }) {
             whileHover={{ scale: 1.15 }}
             whileTap={{ scale: 0.9 }}
             onClick={() => setBellPulse(false)}
+            type="button"
+            aria-label="Notifications"
             title="Notifications"
           >
             <Bell size={22} />
@@ -356,6 +384,8 @@ export default function Navbar({ profileColor, onTerminal }) {
             className="hidden sm:block text-emerald-400 hover:text-emerald-300 transition p-1 rounded"
             whileHover={{ scale: 1.15 }}
             whileTap={{ scale: 0.9 }}
+            type="button"
+            aria-label="Open terminal"
             title="Open Terminal (Ctrl + `)"
           >
             <TerminalIcon size={22} />
@@ -364,7 +394,11 @@ export default function Navbar({ profileColor, onTerminal }) {
           {/* Profile avatar + dropdown */}
           <div ref={profileRef} className="relative">
             <motion.button
+              type="button"
               onClick={() => setProfileMenu((v) => !v)}
+              aria-label={`${profileLabel} profile menu`}
+              aria-haspopup="menu"
+              aria-expanded={profileMenu}
               className="flex items-center gap-2 group"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}

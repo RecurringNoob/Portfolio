@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Devices whose primary input cannot hover (phones, tablets). Used instead of Tailwind's
+   built-in `not-hover:`, which also emits a `:not(:hover)` rule that applies on desktop. */
+@custom-variant no-hover (@media (hover: none));
+
 @layer utilities {
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
@@ -20,4 +24,28 @@ body {
 ::selection {
   background: #E50914;
   color: white;
+}
+
+/* Visible keyboard focus everywhere. Lives in the base layer (and :where() keeps
+   specificity at zero), so components can still override it with their own ring. */
+@layer base {
+  :where(a, button, summary, [role="button"], input, select, textarea):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+/* Respect the OS "reduce motion" setting for CSS animations and transitions
+   (Framer Motion is handled by <MotionConfig reducedMotion="user">).
+   Durations are shortened rather than set to `none`, so elements that start at
+   opacity 0 and rely on an animation's final frame still end up visible. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

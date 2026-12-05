@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { profiles } from "../data/profiles";
+import { easterEggs, EGG_HINT } from "../terminal/easterEggs.js";
 import { useNavigate } from "react-router-dom";
 
 /* ─────────────────────────────────────────────
@@ -258,6 +259,7 @@ export const Terminal = ({ onClose }) => {
 
   /* ── Built-in commands ── */
   const commands = {
+    ...easterEggs,
     help: () => {
       const base = [
         "Available commands:",
@@ -288,7 +290,7 @@ export const Terminal = ({ onClose }) => {
               ),
             ]
           : [];
-      return [...base, ...scripts];
+      return [...base, ...scripts, ...EGG_HINT];
     },
 
     about: () => [
@@ -437,10 +439,8 @@ export const Terminal = ({ onClose }) => {
     contact: () => [
       "Contact Information:",
       "",
-      "  Email    : your.email@example.com",
-      "  GitHub   : github.com/yourusername",
-      "  LinkedIn : linkedin.com/in/yourprofile",
-      "  Portfolio: yourwebsite.com",
+      "  Email    : tanmaykh2004@gmail.com",
+      "  GitHub   : github.com/RecurringNoob",
     ],
 
     search: (args) => {
@@ -655,6 +655,7 @@ export const Terminal = ({ onClose }) => {
         <input
           ref={inputRef}
           autoFocus
+          aria-label="Terminal command"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}

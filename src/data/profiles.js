@@ -1086,7 +1086,7 @@ const get = (...ids) =>
 //   import { getProject } from '../data/profiles';
 //   const project = getProject(params.id);  // returns null if not found
 //
-export const getProject = (id) => allProjects[id] ?? null;
+export const getProject = (id) => (Object.hasOwn(allProjects, id) ? allProjects[id] : null);
 
 // Handy for Terminal stats command and search-all-projects features.
 export const getAllProjects = () => Object.values(allProjects);

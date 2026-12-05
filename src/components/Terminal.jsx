@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { profiles } from '../data/profiles';
+import { easterEggs, EGG_HINT } from '../terminal/easterEggs.js';
 
 export const Terminal = ({ onClose }) => {
   const [input, setInput] = useState('');
@@ -97,6 +98,7 @@ export const Terminal = ({ onClose }) => {
   };
 
   const commands = {
+    ...easterEggs,
     help: () => {
       const builtInCommands = [
         'Available commands:',
@@ -127,7 +129,7 @@ export const Terminal = ({ onClose }) => {
             ]
           : [];
 
-      return [...builtInCommands, ...customCommands];
+      return [...builtInCommands, ...customCommands, ...EGG_HINT];
     },
 
     about: () => {
@@ -325,10 +327,8 @@ export const Terminal = ({ onClose }) => {
     contact: () => [
       'Contact Information:',
       '',
-      'Email: your.email@example.com',
-      'GitHub: github.com/yourusername',
-      'LinkedIn: linkedin.com/in/yourprofile',
-      'Portfolio: yourwebsite.com',
+      'Email: tanmaykh2004@gmail.com',
+      'GitHub: github.com/RecurringNoob',
     ],
 
     search: (args) => {
@@ -481,6 +481,8 @@ export const Terminal = ({ onClose }) => {
     if (e.key === 'Enter') {
       handleCommand(input);
       setInput('');
+    } else if (e.key === 'Escape') {
+      onClose();
     }
   };
 
@@ -495,7 +497,7 @@ export const Terminal = ({ onClose }) => {
   }, []);
 
   return (
-    <div className="fixed inset-0 bg-black/95 z-50 flex flex-col p-6 font-mono selection:bg-green-500 selection:text-black">
+    <div role="dialog" aria-modal="true" aria-label="Terminal" className="fixed inset-0 bg-black/95 z-50 flex flex-col p-6 font-mono selection:bg-green-500 selection:text-black">
       <button
         onClick={onClose}
         className="absolute top-4 right-6 text-gray-500 hover:text-red-500 transition-colors text-xs uppercase tracking-widest"
@@ -521,6 +523,7 @@ export const Terminal = ({ onClose }) => {
           <input
             ref={inputRef}
             autoFocus
+            aria-label="Terminal command"
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
