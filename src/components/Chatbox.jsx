@@ -1,340 +1,246 @@
 import { useState, useRef, useEffect } from 'react';
-import { X, Send, MessageCircle, Loader, ExternalLink } from 'lucide-react';
+import { X, Send, MessageCircle, Loader, RotateCcw, Briefcase } from 'lucide-react';
 import ChatLauncherButton from './ChatLauncherButton.jsx';
-import { sendChatMessage } from '../service/chatService.js';
+import MessageBody from './chat/MessageBody.jsx';
+import MessageExtras from './chat/MessageExtras.jsx';
+import RatingButtons from './chat/RatingButtons.jsx';
+import JobMatchForm from './chat/JobMatchForm.jsx';
+import JobMatchResult from './chat/JobMatchResult.jsx';
+import { useChat } from '../chat/useChat.js';
+import { startersFor } from '../chat/starters.js';
+import { firstNameOf, formatWait } from '../chat/format.js';
+import { fetchConfig } from '../service/chatService.js';
+import { useProfile } from '../contexts/useProfile.js';
 
-// Each chip sends a complete question. (A bare "Contact" used to go to the model; the full
-// question is recognised by the backend and answered instantly with real links.)
-const QUICK_CHIPS = [
-  { label: 'Projects', message: 'What projects has Tanmay built?' },
-  { label: 'Skills',   message: "What are Tanmay's main skills?" },
-  { label: 'Contact',  message: 'How can I contact Tanmay?' },
-  { label: 'About me', message: 'Tell me about Tanmay' },
-];
-
-const INITIAL_MESSAGE = {
-  text: "Hi! I'm your portfolio assistant. Ask me about projects, skills, or contact info.",
-  sender: 'bot',
+// What the server is doing, as reported while it writes and fact-checks an answer.
+const STAGE_LABELS = {
+  reading:  'Reading the profile…',
+  writing:  'Writing an answer…',
+  checking: 'Checking it against the profile…',
+  revising: 'Double-checking one detail…',
 };
 
-// How often to retry while the server is cold-starting (ms), and when to stop trying.
-// Render's free tier can take ~50s to wake, so 16 x 5s = 80s covers it.
-const RETRY_INTERVAL_MS = 5000;
-const MAX_RETRIES = 16;
+// A paste this long is a job description, not a question.
+const JOB_PASTE_MIN = 500;
 
-// ── Links and sources under a bot reply ───────────────────────────────────
-// `links` are actions (download the resume, contact section, GitHub); `sources` are the parts of
-// the portfolio the answer was based on. Both open in a NEW tab so the conversation is kept
-// (this chat lives inside the browse page and would reset if the visitor navigated away).
-function hrefOf(item) {
-  return item.url || item.path;
-}
+const prefersReducedMotion = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function MessageExtras({ links = [], sources = [] }) {
-  const usable = (arr) => arr.filter((i) => hrefOf(i));
-  const actions = usable(links);
-  const refs = usable(sources);
-  if (actions.length === 0 && refs.length === 0) return null;
-
-  const chip =
-    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ' +
-    'focus:outline-none focus-visible:ring-2 focus-visible:ring-white';
-
+function Avatar({ sender }) {
   return (
-    <div className="mt-2.5 flex flex-col gap-2">
-      {actions.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {actions.map((l) => (
-            <a
-              key={hrefOf(l)}
-              href={hrefOf(l)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${chip} bg-red-600 text-white hover:bg-red-700`}
-            >
-              {l.label}
-              <ExternalLink size={10} aria-hidden="true" />
-            </a>
-          ))}
-        </div>
-      )}
-
-      {refs.length > 0 && (
-        <div>
-          <p className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">Sources</p>
-          <div className="flex flex-wrap gap-1.5">
-            {refs.map((s) => (
-              <a
-                key={s.id}
-                href={hrefOf(s)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${chip} border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400`}
-              >
-                {s.title}
-                <ExternalLink size={10} aria-hidden="true" />
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
+    <div
+      aria-hidden="true"
+      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium flex-shrink-0
+        ${sender === 'bot' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'}`}
+    >
+      {sender === 'bot' ? 'P' : 'U'}
     </div>
   );
 }
 
-// ── Core send logic (module-level, no hooks) ──────────────────────────────
-// Defined outside the component so it has no closure over React state and
-// can be safely called from setInterval without ref or hoisting issues.
-// All mutable values are passed in explicitly as arguments.
-async function attemptSend(msg, isRetry, deps) {
-  const { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef, inFlightRef } = deps;
-
-  // A slow request must not be overtaken by the next retry tick: when the server finally wakes,
-  // parallel retries would all succeed and post duplicate replies.
-  if (inFlightRef.current) return;
-  inFlightRef.current = true;
-
-  if (!isRetry) {
-    setMessages((prev) => [...prev, { text: msg, sender: 'user' }]);
-    setIsTyping(true);
-  }
-
-  let result;
-  try {
-    result = await sendChatMessage(msg);
-  } finally {
-    inFlightRef.current = false;
-  }
-
-  if (result.ok) {
-    // ── Success ────────────────────────────────────────────────────────
-    if (retryTimerRef.current) {
-      clearInterval(retryTimerRef.current);
-      retryTimerRef.current = null;
-    }
-    pendingMsgRef.current = null;
-    setServerState('idle');
-    setIsTyping(false);
-    setMessages((prev) => [
-      ...prev,
-      { text: result.reply, sender: 'bot', sources: result.sources, links: result.links },
-    ]);
-
-  } else if (result.coldStart) {
-    // ── 503 Cold-start ─────────────────────────────────────────────────
-    if (!isRetry) {
-      setServerState('warming');
-      setIsTyping(false);
-      pendingMsgRef.current = msg;
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          text: "⏳ Waking up the AI… this usually takes about 20 seconds. I'll send your message automatically once it's ready!",
-          sender: 'bot',
-          isStatus: true,
-        },
-      ]);
-
-      // deps object is stable across retries — refs are always current
-      let tries = 0;
-      retryTimerRef.current = setInterval(() => {
-        if (!pendingMsgRef.current) return;
-
-        if (++tries > MAX_RETRIES) {
-          // Give up instead of retrying forever
-          clearInterval(retryTimerRef.current);
-          retryTimerRef.current = null;
-          pendingMsgRef.current = null;
-          setServerState('idle');
-          setMessages((prev) => [
-            ...prev,
-            {
-              text: "I couldn't reach the assistant. It may be down for a moment. Please try again shortly, or use the contact section of the portfolio.",
-              sender: 'bot',
-            },
-          ]);
-          return;
-        }
-        attemptSend(pendingMsgRef.current, true, deps);
-      }, RETRY_INTERVAL_MS);
-    }
-
-  } else {
-    // ── Other error ────────────────────────────────────────────────────
-    if (retryTimerRef.current) {
-      clearInterval(retryTimerRef.current);
-      retryTimerRef.current = null;
-    }
-    pendingMsgRef.current = null;
-    setServerState('idle');
-    setIsTyping(false);
-    setMessages((prev) => [
-      ...prev,
-      {
-        text: result.error || "Sorry, I couldn't reach the server. Please try again.",
-        sender: 'bot',
-      },
-    ]);
-  }
-}
-
 export default function Chatbot({ defaultOpen = false }) {
-  const [isOpen, setIsOpen]           = useState(defaultOpen);
-  const [messages, setMessages]       = useState([INITIAL_MESSAGE]);
-  const [input, setInput]             = useState('');
-  const [isTyping, setIsTyping]       = useState(false);
-  const [serverState, setServerState] = useState('idle');
+  const { profileKey } = useProfile() ?? {};
+  const chat = useChat();
+  const { messages, phase, stage, slow, secondsLeft, send, retry, matchJob, rate, newChat } = chat;
+
+  const [isOpen, setIsOpen]   = useState(defaultOpen);
+  const [input, setInput]     = useState('');
+  const [name, setName]       = useState('Tanmay');
+  const [job, setJob]         = useState(null); // null = closed, otherwise { seed, text }
 
   const messagesEndRef = useRef(null);
   const inputRef       = useRef(null);
-  const retryTimerRef  = useRef(null);
-  const pendingMsgRef  = useRef(null);
-  const inFlightRef    = useRef(false);
 
-  // Stable deps object — refs are always current, setters never change
-  const deps = { setMessages, setIsTyping, setServerState, retryTimerRef, pendingMsgRef, inFlightRef };
+  const busy     = phase !== 'idle';
+  const cooling  = secondsLeft > 0;
+  const canType  = !busy && !cooling;
+  const hasAsked = messages.some((m) => m.role === 'user');
 
-  // ── Auto-scroll ───────────────────────────────────────────────────────
+  // The owner's name comes from the backend, so this widget isn't tied to one person.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+    let alive = true;
+    fetchConfig().then((config) => { if (alive && config?.name) setName(firstNameOf(config.name)); });
+    return () => { alive = false; };
+  }, []);
 
-  // ── Focus input when chat opens ───────────────────────────────────────
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [messages, phase, stage]);
+
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
 
-  // ── Escape closes the open chat panel ─────────────────────────────────
+  // Escape closes the job form first, then the chat panel.
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setIsOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (job) setJob(null);
+      else setIsOpen(false);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen]);
+  }, [isOpen, job]);
 
-  // ── Cleanup retry timer on unmount ────────────────────────────────────
-  useEffect(() => {
-    return () => {
-      // Intentionally read at unmount: this ref holds a timer id (not a DOM node), and
-      // we need whichever interval is running *now*, not the one from first render.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      if (retryTimerRef.current) clearInterval(retryTimerRef.current);
-    };
-  }, []);
-
-  // ── Public handler called by UI ───────────────────────────────────────
   const handleSend = (text) => {
     const msg = (text ?? input).trim();
-    if (!msg || isTyping || serverState === 'warming') return;
+    if (!msg || !canType) return;
     setInput('');
-    attemptSend(msg, false, deps);
+    send(msg);
   };
 
-  // ── Status indicator label ────────────────────────────────────────────
-  const statusLabel = serverState === 'warming'
-    ? { text: 'Waking up…', color: 'text-yellow-400', dot: 'bg-yellow-400' }
-    : { text: 'Online',     color: 'text-[#46d369]',  dot: 'bg-[#46d369]'  };
+  const handlePaste = (e) => {
+    const pasted = e.clipboardData?.getData('text') ?? '';
+    if (pasted.length < JOB_PASTE_MIN) return;
+    e.preventDefault();
+    setJob({ seed: Date.now(), text: pasted });
+  };
+
+  const status =
+    phase === 'warming' ? { text: 'Waking up…', color: 'text-yellow-400', dot: 'bg-yellow-400', spin: true }
+    : phase === 'sending' ? { text: STAGE_LABELS[stage] ?? (slow ? 'Still working on it…' : 'Thinking…'), color: 'text-gray-300', dot: 'bg-[#46d369]', spin: true }
+    : { text: 'Online', color: 'text-[#46d369]', dot: 'bg-[#46d369]', spin: false };
+
+  const placeholder =
+    phase === 'warming' ? 'Waiting for server…'
+    : cooling ? `You can ask again in ${formatWait(secondsLeft)}`
+    : 'Ask me something…';
+
+  const starters = startersFor(profileKey, name);
+
+  const bubbleClass = (msg) => {
+    if (msg.role === 'user') return 'bg-red-600 text-white rounded-2xl rounded-br-[4px]';
+    const shape = 'rounded-2xl rounded-bl-[4px]';
+    if (msg.isError)  return `bg-red-900/25 text-red-100 border border-red-700/40 ${shape}`;
+    if (msg.isStatus) return `bg-yellow-900/30 text-yellow-200 border border-yellow-700/40 ${shape}`;
+    return `bg-[#2a2a2a] text-gray-200 border border-gray-700 ${shape}`;
+  };
+
+  const iconButton =
+    'w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition ' +
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-40 disabled:cursor-not-allowed';
 
   return (
     <>
-      {/* ── Launcher ──────────────────────────────────────────────────── */}
-      {!isOpen && (
-        <ChatLauncherButton onClick={() => setIsOpen(true)} dotClass={statusLabel.dot} />
-      )}
+      {!isOpen && <ChatLauncherButton onClick={() => setIsOpen(true)} dotClass={status.dot} />}
 
-      {/* ── Chat panel ────────────────────────────────────────────────── */}
       {isOpen && (
-        <div role="dialog" aria-label="Portfolio assistant" className="fixed bottom-6 right-6 z-50 w-[calc(100vw-2rem)] sm:w-[360px] h-[500px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700">
-
+        <div
+          role="dialog"
+          aria-label="Portfolio assistant"
+          className="fixed bottom-6 right-6 z-50 w-[calc(100vw-2rem)] sm:w-[380px] h-[540px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700"
+        >
           {/* Header */}
           <div className="bg-[#141414] px-4 py-3 flex items-center gap-3 flex-shrink-0">
             <div className="w-9 h-9 rounded-full bg-red-600 flex items-center justify-center flex-shrink-0">
-              <MessageCircle size={16} className="text-white" />
+              <MessageCircle size={16} className="text-white" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-white">Portfolio Assistant</p>
-              <p className={`text-[11px] flex items-center gap-1.5 mt-0.5 ${statusLabel.color}`}>
-                {serverState === 'warming'
-                  ? <Loader size={10} className="animate-spin" />
-                  : <span className={`w-1.5 h-1.5 rounded-full inline-block ${statusLabel.dot}`} />
-                }
-                {statusLabel.text}
+              <p className={`text-[11px] flex items-center gap-1.5 mt-0.5 ${status.color}`}>
+                {status.spin
+                  ? <Loader size={10} className="animate-spin motion-reduce:animate-none flex-shrink-0" aria-hidden="true" />
+                  : <span className={`w-1.5 h-1.5 rounded-full inline-block ${status.dot}`} aria-hidden="true" />}
+                <span className="truncate">{status.text}</span>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              aria-label="Close chat"
-              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <X size={14} className="text-gray-400" />
+            <button type="button" onClick={() => setJob({ seed: Date.now(), text: '' })} disabled={!canType}
+                    aria-label="Match a job description" title="Match a job description" className={iconButton}>
+              <Briefcase size={13} className="text-gray-300" aria-hidden="true" />
+            </button>
+            <button type="button" onClick={newChat} disabled={!hasAsked && messages.length <= 1}
+                    aria-label="Start a new chat" title="Start a new chat" className={iconButton}>
+              <RotateCcw size={13} className="text-gray-300" aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => setIsOpen(false)} aria-label="Close chat" className={iconButton}>
+              <X size={14} className="text-gray-400" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Quick chips */}
-          <div className="flex gap-2 flex-wrap px-3 py-2.5 border-b border-gray-700 bg-[#1a1a1a] flex-shrink-0">
-            {QUICK_CHIPS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => handleSend(chip.message)}
-                disabled={serverState === 'warming'}
-                className="text-[11px] px-3 py-1 rounded-full border border-gray-600 text-gray-400 hover:text-white hover:border-gray-400 bg-transparent transition whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
+          {/* Starter questions: only until the first question is asked */}
+          {!hasAsked && (
+            <div className="flex gap-2 flex-wrap px-3 py-2.5 border-b border-gray-700 bg-[#1a1a1a] flex-shrink-0">
+              {starters.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => handleSend(chip.message)}
+                  disabled={!canType}
+                  className="text-[11px] px-3 py-1 rounded-full border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400 bg-transparent transition whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Messages */}
-          <div role="log" aria-live="polite" className="flex-1 overflow-y-auto bg-[#141414] px-3.5 py-3 flex flex-col gap-2.5 scrollbar-hide">
-            <p className="text-[10px] text-gray-600 text-center">Today</p>
+          <div
+            role="log"
+            aria-live="polite"
+            aria-busy={busy}
+            className="flex-1 overflow-y-auto bg-[#141414] px-3.5 py-3 flex flex-col gap-2.5 scrollbar-hide"
+          >
+            {messages.map((msg, index) => (
+              <div key={msg.id} className={`flex items-end gap-2 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                <Avatar sender={msg.role} />
 
-            {messages.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`flex items-end gap-2 ${msg.sender === 'user' ? 'flex-row-reverse' : ''}`}
-              >
-                {/* Avatar */}
-                <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium flex-shrink-0
-                    ${msg.sender === 'bot' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'}`}
-                >
-                  {msg.sender === 'bot' ? 'P' : 'U'}
-                </div>
-
-                {/* Bubble */}
-                <div
-                  className={`max-w-[76%] px-3.5 py-2.5 text-[13px] leading-relaxed
-                    ${msg.sender === 'user'
-                      ? 'bg-red-600 text-white rounded-2xl rounded-br-[4px]'
-                      : msg.isStatus
-                        ? 'bg-yellow-900/30 text-yellow-200 border border-yellow-700/40 rounded-2xl rounded-bl-[4px]'
-                        : 'bg-[#2a2a2a] text-gray-200 rounded-2xl rounded-bl-[4px] border border-gray-700'
-                    }`}
-                >
-                  {msg.text}
+                <div className={`${msg.kind === 'jobmatch' ? 'max-w-[88%]' : 'max-w-[80%]'} px-3.5 py-2.5 text-[13px] leading-relaxed ${bubbleClass(msg)}`}>
+                  {msg.kind === 'jobmatch'
+                    ? <JobMatchResult result={msg.result} roleName={msg.roleName} />
+                    : msg.role === 'user' ? msg.text : <MessageBody text={msg.text} />}
 
                   <MessageExtras links={msg.links} sources={msg.sources} />
+
+                  {msg.retryText && (
+                    <button
+                      type="button"
+                      onClick={() => retry(msg.id, msg.retryText)}
+                      disabled={busy}
+                      className="mt-2 text-[11px] px-3 py-1 rounded-full border border-red-400/50 text-red-100 hover:bg-white/10 transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                      Try again
+                    </button>
+                  )}
+
+                  {msg.canRate && (
+                    <RatingButtons rating={msg.rating} failed={msg.ratingFailed} onRate={(value) => rate(msg.id, value)} />
+                  )}
+
+                  {/* The answer couldn't be verified, so point to questions the profile does cover. */}
+                  {msg.offerFollowUps && index === messages.length - 1 && canType && (
+                    <div className="mt-2.5">
+                      <p className="text-[11px] text-gray-500 mb-1">Questions the profile can answer</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {starters.slice(0, 3).map((chip) => (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => handleSend(chip.message)}
+                            className="text-[11px] px-3 py-1 rounded-full border border-gray-600 text-gray-300 hover:text-white hover:border-gray-400 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                          >
+                            {chip.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
 
-            {/* Typing indicator */}
-            {isTyping && (
+            {/* Progress */}
+            {phase === 'sending' && (
               <div className="flex items-end gap-2">
-                <div className="w-6 h-6 rounded-full bg-red-600 flex items-center justify-center text-[10px] font-medium text-white flex-shrink-0">
-                  P
-                </div>
-                <div className="bg-[#2a2a2a] border border-gray-700 rounded-2xl rounded-bl-[4px] px-4 py-3 flex gap-1.5 items-center">
-                  {[0, 0.2, 0.4].map((delay, i) => (
-                    <span
-                      key={i}
-                      className="w-1.5 h-1.5 rounded-full bg-gray-500"
-                      style={{ animation: `chatbotBlink 1.2s ${delay}s infinite` }}
-                    />
-                  ))}
+                <Avatar sender="bot" />
+                <div className="bg-[#2a2a2a] border border-gray-700 rounded-2xl rounded-bl-[4px] px-4 py-3 flex gap-2 items-center">
+                  <span className="flex gap-1.5" aria-hidden="true">
+                    {[0, 0.2, 0.4].map((delay) => (
+                      <span key={delay} className="chatbot-dot w-1.5 h-1.5 rounded-full bg-gray-500" style={{ animationDelay: `${delay}s` }} />
+                    ))}
+                  </span>
+                  <span className="text-[11px] text-gray-400">{STAGE_LABELS[stage] ?? (slow ? 'Still working on it…' : 'Thinking…')}</span>
                 </div>
               </div>
             )}
@@ -345,42 +251,56 @@ export default function Chatbot({ defaultOpen = false }) {
           {/* Input */}
           <div className="bg-[#1a1a1a] border-t border-gray-700 px-3 py-3 flex-shrink-0">
             <div className={`flex items-center gap-2 bg-[#2a2a2a] rounded-full border px-4 py-1.5 transition-colors ${
-              serverState === 'warming' ? 'border-yellow-700/50' : 'border-gray-600'
+              phase === 'warming' ? 'border-yellow-700/50' : cooling ? 'border-red-700/50' : 'border-gray-600'
             }`}>
               <input
                 ref={inputRef}
                 type="text"
                 aria-label="Message the assistant"
                 value={input}
+                maxLength={1000}
                 onChange={(e) => setInput(e.target.value)}
+                onPaste={handlePaste}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder={
-                  serverState === 'warming'
-                    ? 'Waiting for server…'
-                    : 'Ask me something…'
-                }
-                className="flex-1 bg-transparent text-sm text-white placeholder-gray-600 outline-none"
-                disabled={isTyping || serverState === 'warming'}
+                placeholder={placeholder}
+                className="flex-1 bg-transparent text-sm text-white placeholder-gray-500 outline-none"
+                disabled={!canType}
               />
               <button
                 type="button"
                 onClick={() => handleSend()}
                 aria-label="Send message"
-                disabled={isTyping || !input.trim() || serverState === 'warming'}
-                className="w-8 h-8 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center flex-shrink-0 transition disabled:opacity-40"
+                disabled={!canType || !input.trim()}
+                className="w-8 h-8 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center flex-shrink-0 transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <Send size={13} className="text-white" />
+                <Send size={13} className="text-white" aria-hidden="true" />
               </button>
             </div>
-            <p className="text-[10px] text-gray-700 text-center mt-2">Powered by Portfolio AI</p>
+            <p className="text-[10px] text-gray-500 text-center mt-2">
+              Answers come only from the portfolio profile and are checked against it.
+            </p>
           </div>
+
+          {job && (
+            <JobMatchForm
+              key={job.seed}
+              initialText={job.text}
+              disabled={!canType}
+              onClose={() => setJob(null)}
+              onSubmit={(values) => { setJob(null); matchJob(values); }}
+            />
+          )}
         </div>
       )}
 
       <style>{`
+        .chatbot-dot { animation: chatbotBlink 1.2s infinite; }
         @keyframes chatbotBlink {
           0%, 80%, 100% { opacity: 0.2; }
           40% { opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .chatbot-dot { animation: none; opacity: 0.6; }
         }
       `}</style>
     </>

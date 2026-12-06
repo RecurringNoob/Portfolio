@@ -139,8 +139,25 @@ It is a static single-page app, so any static host works.
 2. Set `VITE_API_URL` (and optionally `VITE_SITE_URL`) in the host's environment variables.
 3. Client-side routing needs a fallback to `index.html`, so shared links like `/project/webrtc-platform` survive a refresh. `vercel.json` and `public/_redirects` (Netlify) already include it; other hosts need the equivalent rewrite rule.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint and build on every push and pull request.
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests (`npm test`, Node's built-in runner) and build on every push and pull request.
 
 ## The chatbot backend
 
-The chatbot talks to a separate backend through two endpoints: `GET /health` and `POST /chat` (`{ message, sessionId }` → `{ reply, sessionId }`). Free-tier hosts put idle servers to sleep, so the site sends a silent `/health` request when it loads and the chat shows a "waking up" state and retries while the server boots (HTTP 503).
+The chat widget (`src/components/Chatbox.jsx`, state in `src/chat/useChat.js`, API client in `src/service/chatService.js`) talks to a separate backend:
+
+| Endpoint | Used for |
+|---|---|
+| `GET /health` | silent wake-up ping when the site loads |
+| `GET /config` | the owner's name, so the widget isn't tied to one person |
+| `POST /chat` | `{ message, sessionId }`. Sent with `Accept: text/event-stream`, the reply streams progress ("Reading the profile…", "Writing an answer…", "Checking it against the profile…") and then the answer; any other client gets one JSON body |
+| `POST /feedback` | thumbs up / down on a model-written answer |
+| `POST /job-match` | "Match a job description": how many required skills appear in the profile |
+
+What the widget does with it:
+
+- **Waking server.** Free-tier hosts put idle servers to sleep. The chat shows a "waking up" state and retries one request at a time (never two in flight), so a late wake-up can't produce duplicate replies.
+- **Survives a refresh.** The conversation id and transcript are kept in `sessionStorage` (per tab). **New chat** clears both. If the server was restarted and no longer knows the id, the chat says so instead of answering as if nothing happened.
+- **Readable replies.** Short Markdown (paragraphs, lists, bold) is rendered from data, never as HTML. Source chips link to the project pages.
+- **Rate limits.** A `429` with `retryAfter` locks the message box with a countdown instead of letting the visitor retry into another `429`. Server errors show the widget's own wording, never the raw status text.
+- **Starter questions** follow the profile picked on the landing page (Personal, Fullstack, AI/ML). If the model's answer can't be verified against the profile, the chat offers questions the profile does cover.
+- **Pasting a job description** into the message box (500+ characters) opens the job-match form, prefilled, instead of sending it as a chat message.
