@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { getAllProjects, getProject, profiles } from './profiles.js';
+import { CV_PROJECT_IDS } from './cvProjects.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 
@@ -48,4 +49,10 @@ test('metrics and features are well formed where present', () => {
     for (const m of p.metrics ?? []) assert.ok(m.label && m.value, `${p.id}: metric needs label and value`);
     for (const f of p.features ?? []) assert.ok(f.title && f.desc, `${p.id}: feature needs title and desc`);
   }
+});
+
+test('the CV page shows exactly six distinct projects, all of which exist', () => {
+  assert.equal(CV_PROJECT_IDS.length, 6);
+  assert.equal(new Set(CV_PROJECT_IDS).size, 6);
+  for (const id of CV_PROJECT_IDS) assert.ok(getProject(id), `${id} is not a project`);
 });

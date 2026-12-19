@@ -1,7 +1,11 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { pingServer } from "../service/chatService.js";
 import { prefetchNetflix } from "../lazyPages.js";
+import ChatLauncher from "../components/ChatLauncher.jsx";
+import { openChat } from "../chat/openChat.js";
+import { getProject } from "../data/profiles";
+import { CV_PROJECT_IDS } from "../data/cvProjects.js";
 
 // Warm up the (code-split) Netflix experience as soon as the visitor shows intent
 const netflixIntent = {
@@ -30,9 +34,16 @@ const CAT_CLASS = {
   "Computer Vision":          "cat-cyan",
   "Developer Tools / RAG":    "cat-violet",
   "AI-Powered Tools":         "cat-pink",
+  "Agentic AI & RAG":         "cat-purple",
+  "RAG Infrastructure":       "cat-violet",
+  "Developer Tools":          "cat-violet",
+  "Data Engineering":         "cat-amber",
+  "Image Processing":         "cat-cyan",
+  "Computer Vision & Datasets": "cat-cyan",
+  "Content Platform":         "cat-green",
+  "Management System":        "cat-blue",
+  "Productivity Tool":        "cat-amber",
 };
-
-import { getProject } from "../data/profiles";
 
 // Poster strip that teases the Netflix-style experience
 const STRIP_IDS = [
@@ -45,82 +56,30 @@ const STRIP_IDS = [
 ];
 const STRIP_PROJECTS = STRIP_IDS.map((id) => getProject(id)).filter((p) => p?.image);
 
-const PROJECT_IDS = [
-  "webrtc-platform",          // Campus Chat
-  "nextflow",                 // NextFlow
-  "predictive-maintenance",   // Predictive Maintenance
-  "fluxlink",                 // FluxLink
-];
-
-const ALL_PROJECTS = PROJECT_IDS
+const FEATURED_PROJECTS = CV_PROJECT_IDS
   .map((id) => getProject(id))
   .filter(Boolean)
   .map((p) => ({
     id: p.id,
-
     title: p.title,
-
     category: p.category,
-
     year: p.year,
-
     difficulty: p.difficulty,
-
     summary: p.description,
-
-    stack: p.technologies || [],
-
-    metrics: (p.metrics || []).slice(0, 3),
-
-    link: p.links?.code || p.links?.demo || "#",
-
-    tabs: (() => {
-      const tabs = ["all"];
-
-      if (
-        [
-          "Agentic AI",
-          "NLP & Classification",
-          "Predictive Analytics & IoT",
-          "Computer Vision",
-          "Developer Tools / RAG",
-          "AI-Powered Tools",
-        ].includes(p.category)
-      ) {
-        tabs.push("aiml");
-      }
-
-      if (
-        [
-          "Real-Time Systems",
-          "E-Commerce",
-          "Desktop Application",
-          "Content Platform",
-          "Management System",
-          "Productivity Tool",
-        ].includes(p.category)
-      ) {
-        tabs.push("fullstack");
-      }
-
-      if (
-        [
-          "Desktop Application",
-          "Developer Tools / RAG",
-          "Productivity Tool",
-        ].includes(p.category)
-      ) {
-        tabs.push("tools");
-      }
-
-      return tabs;
-    })(),
+    stack: p.technologies,
+    metrics: p.metrics.slice(0, 3),
+    link: p.links.code !== "#" ? p.links.code : p.links.demo,
   }));
+
 // ─── STYLES (injected once) ───────────────────────────────────────────────────
 
 const CSS = `
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* In Tailwind's "base" layer, like its own reset, so Tailwind utility classes (used by the chat
+   widget) still win. An unlayered reset would zero the chat's padding and margins. */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+}
 
 :root {
   --void: #0A0A0F; --charcoal: #12121A; --slate: #1E1E2E;
@@ -137,6 +96,12 @@ body {
   background: var(--void); color: var(--white);
   font-family: var(--font-sans); line-height: 1.6; overflow-x: hidden; cursor: none;
 }
+
+/* The chat is normal UI: show the real pointer over it and hide the custom cursor there. */
+.cv-chat, .cv-chat * { cursor: auto !important; }
+.cv-chat button:not(:disabled), .cv-chat a { cursor: pointer !important; }
+.cv-chat input { cursor: text !important; }
+.portfolio-root.over-chat #cursor-dot, .portfolio-root.over-chat #cursor-ring { opacity: 0; }
 
 #cursor-dot {
   position: fixed; width: 8px; height: 8px; border-radius: 50%;
@@ -354,10 +319,9 @@ body {
 
 /* PROJECTS */
 .projects-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:2.5rem; }
-.tab-bar { display:flex; flex-wrap:wrap; gap:.35rem; }
-.tab-btn { font-family:var(--font-mono); font-size:.68rem; font-weight:500; padding:.4rem .9rem; border-radius:999px; border:1px solid rgba(255,255,255,.1); background:transparent; color:rgba(255,255,255,.5); cursor:pointer; transition:all .2s; }
-.tab-btn:hover { color:rgba(255,255,255,.8); border-color:rgba(255,255,255,.22); }
-.tab-btn.active { background:var(--white); color:#000; border-color:transparent; font-weight:700; }
+.projects-more { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem 1.5rem; margin-top:1.5rem; }
+.ask-link { background:none; border:none; padding:.4rem 0; font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.55); cursor:pointer; transition:color .2s; }
+.ask-link:hover, .ask-link:focus-visible { color:var(--violet); }
 .projects-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:1rem; }
 .project-card {
   background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);
@@ -510,8 +474,8 @@ const diffClass = (d) =>
 // ─── MAIN COMPONENT ──────────────────────────────────────────────────────────
 
 export default function PortfolioPage() {
-  const [activeTab, setActiveTab] = useState("all");
   const [drawer, setDrawer] = useState(null); // project object or null
+  const rootRef = useRef(null);
   const navigate = useNavigate();
 
   // Wake the chatbot backend (e.g. a sleeping free-tier server) while the visitor reads
@@ -576,7 +540,7 @@ useLayoutEffect(() => {
       document.removeEventListener("mousemove", onMove);
       cancelAnimationFrame(raf);
     };
-  }, [activeTab]); // re-run when tab changes so new cards get listeners
+  }, []);
 
   // IntersectionObserver for scroll-reveal
   useEffect(() => {
@@ -586,12 +550,11 @@ useLayoutEffect(() => {
     );
     document.querySelectorAll(".skill-card, .exp-row, .project-card").forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [activeTab]);
+  }, []);
 
-  const filtered = ALL_PROJECTS.filter((p) => p.tabs.includes(activeTab));
 
   return (
-    <main className="portfolio-root" style={{ minHeight: "100vh", background: "#0A0A0F", color: "#F8FAFC" }}>
+    <main ref={rootRef} className="portfolio-root" style={{ minHeight: "100vh", background: "#0A0A0F", color: "#F8FAFC" }}>
       {/* Cursor elements */}
       <div id="cursor-dot" />
       <div id="cursor-ring" />
@@ -666,6 +629,9 @@ useLayoutEffect(() => {
             <Link to="/select-profile" className="btn-netflix" {...netflixIntent}>
               &#9654; Explore the Netflix version
             </Link>
+            <button type="button" className="btn-secondary" onClick={() => openChat()}>
+              &#10022; Ask my AI assistant
+            </button>
             <span className="hero-location"><MapPinIcon /> India</span>
           </div>
         </div>
@@ -747,21 +713,10 @@ useLayoutEffect(() => {
               <span className="section-label-line" />
               <span className="section-label-text">Selected Projects</span>
             </div>
-            <div className="tab-bar">
-              {[["all","all"],["aiml","AI/ML"],["fullstack","Full Stack"],["tools","Tools"]].map(([val, label]) => (
-                <button
-                  key={val}
-                  className={`tab-btn${activeTab === val ? " active" : ""}`}
-                  onClick={() => setActiveTab(val)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="projects-grid">
-            {filtered.map((p, i) => (
+            {FEATURED_PROJECTS.map((p, i) => (
               <div
                 className="project-card"
                 key={p.id}
@@ -794,6 +749,16 @@ useLayoutEffect(() => {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="projects-more">
+            <button
+              type="button"
+              className="ask-link"
+              onClick={() => openChat({ draft: "Which of Tanmay's projects best shows his backend skills?" })}
+            >
+              &#10022; Not sure where to start? Ask the assistant
+            </button>
           </div>
 
           {/* Teaser for the Netflix-style version */}
@@ -880,6 +845,9 @@ useLayoutEffect(() => {
             <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ fontSize: "0.8rem" }}>
               <GithubIcon size={13} /> RecurringNoob
             </a>
+            <button type="button" className="btn-secondary" style={{ fontSize: "0.8rem" }} onClick={() => openChat()}>
+              &#10022; Ask my AI assistant
+            </button>
           </div>
         </div>
       </section>
@@ -889,6 +857,15 @@ useLayoutEffect(() => {
         <span className="footer-copy">© 2025 Tanmay Khandelwal</span>
         <span className="footer-sig">Crafted with precision ✦</span>
       </footer>
+
+      {/* CHAT: the same lazy-loaded assistant as the Netflix pages, in this page's colours */}
+      <div
+        className="cv-chat"
+        onPointerEnter={() => rootRef.current?.classList.add("over-chat")}
+        onPointerLeave={() => rootRef.current?.classList.remove("over-chat")}
+      >
+        <ChatLauncher theme="cv" />
+      </div>
 
       {/* PROJECT DRAWER */}
       <div className={`drawer-overlay${drawer ? " open" : ""}`} onClick={() => setDrawer(null)} />

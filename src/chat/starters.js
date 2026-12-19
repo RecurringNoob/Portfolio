@@ -17,6 +17,13 @@ export function startersFor(profileKey, name) {
       { label: 'Experience', message: `Tell me about ${name}'s internship` },
       { label: 'Contact',    message: `How can I contact ${name}?` },
     ],
+    // Recruiters on the CV page. "Resume" and "Contact" are answered instantly by the backend.
+    cv: [
+      { label: 'Best projects', message: `Which of ${name}'s projects are the strongest, and why?` },
+      { label: 'Backend',       message: `What backend experience does ${name} have?` },
+      { label: 'Resume',        message: `Can I see ${name}'s resume?` },
+      { label: 'Contact',       message: `How can I contact ${name}?` },
+    ],
     aiml: [
       { label: 'AI projects', message: `What AI and ML projects has ${name} built?` },
       { label: 'Frameworks',  message: `Which ML frameworks and libraries does ${name} use?` },

@@ -8,6 +8,8 @@ import JobMatchForm from './chat/JobMatchForm.jsx';
 import JobMatchResult from './chat/JobMatchResult.jsx';
 import { useChat } from '../chat/useChat.js';
 import { startersFor } from '../chat/starters.js';
+import { themeFor } from '../chat/theme.js';
+import { onOpenChat } from '../chat/openChat.js';
 import { firstNameOf, formatWait } from '../chat/format.js';
 import { fetchConfig } from '../service/chatService.js';
 import { useProfile } from '../contexts/useProfile.js';
@@ -26,25 +28,26 @@ const JOB_PASTE_MIN = 500;
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function Avatar({ sender }) {
+function Avatar({ sender, accent }) {
   return (
     <div
       aria-hidden="true"
       className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium flex-shrink-0
-        ${sender === 'bot' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'}`}
+        ${sender === 'bot' ? `${accent} text-white` : 'bg-blue-600 text-white'}`}
     >
       {sender === 'bot' ? 'P' : 'U'}
     </div>
   );
 }
 
-export default function Chatbot({ defaultOpen = false }) {
+export default function Chatbot({ defaultOpen = false, theme = 'netflix', initialDraft = '' }) {
+  const t = themeFor(theme);
   const { profileKey } = useProfile() ?? {};
   const chat = useChat();
   const { messages, phase, stage, slow, secondsLeft, send, retry, matchJob, rate, newChat } = chat;
 
   const [isOpen, setIsOpen]   = useState(defaultOpen);
-  const [input, setInput]     = useState('');
+  const [input, setInput]     = useState(initialDraft);
   const [name, setName]       = useState('Tanmay');
   const [job, setJob]         = useState(null); // null = closed, otherwise { seed, text }
 
@@ -70,6 +73,12 @@ export default function Chatbot({ defaultOpen = false }) {
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
+
+  // A button elsewhere on the page can reopen the chat, optionally with a question typed in.
+  useEffect(() => onOpenChat(({ draft }) => {
+    setIsOpen(true);
+    if (draft) setInput(draft);
+  }), []);
 
   // Escape closes the job form first, then the chat panel.
   useEffect(() => {
@@ -107,10 +116,10 @@ export default function Chatbot({ defaultOpen = false }) {
     : cooling ? `You can ask again in ${formatWait(secondsLeft)}`
     : 'Ask me something…';
 
-  const starters = startersFor(profileKey, name);
+  const starters = startersFor(t.starters ?? profileKey, name);
 
   const bubbleClass = (msg) => {
-    if (msg.role === 'user') return 'bg-red-600 text-white rounded-2xl rounded-br-[4px]';
+    if (msg.role === 'user') return `${t.userBubble} text-white rounded-2xl rounded-br-[4px]`;
     const shape = 'rounded-2xl rounded-bl-[4px]';
     if (msg.isError)  return `bg-red-900/25 text-red-100 border border-red-700/40 ${shape}`;
     if (msg.isStatus) return `bg-yellow-900/30 text-yellow-200 border border-yellow-700/40 ${shape}`;
@@ -123,17 +132,17 @@ export default function Chatbot({ defaultOpen = false }) {
 
   return (
     <>
-      {!isOpen && <ChatLauncherButton onClick={() => setIsOpen(true)} dotClass={status.dot} />}
+      {!isOpen && <ChatLauncherButton theme={theme} onClick={() => setIsOpen(true)} dotClass={status.dot} />}
 
       {isOpen && (
         <div
           role="dialog"
           aria-label="Portfolio assistant"
-          className="fixed bottom-6 right-6 z-50 w-[calc(100vw-2rem)] sm:w-[380px] h-[540px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700"
+          className={`fixed bottom-6 right-6 ${t.panelLayer} w-[calc(100vw-2rem)] sm:w-[380px] h-[540px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700`}
         >
           {/* Header */}
           <div className="bg-[#141414] px-4 py-3 flex items-center gap-3 flex-shrink-0">
-            <div className="w-9 h-9 rounded-full bg-red-600 flex items-center justify-center flex-shrink-0">
+            <div className={`w-9 h-9 rounded-full ${t.accent} flex items-center justify-center flex-shrink-0`}>
               <MessageCircle size={16} className="text-white" aria-hidden="true" />
             </div>
             <div className="flex-1 min-w-0">
@@ -184,7 +193,7 @@ export default function Chatbot({ defaultOpen = false }) {
           >
             {messages.map((msg, index) => (
               <div key={msg.id} className={`flex items-end gap-2 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                <Avatar sender={msg.role} />
+                <Avatar sender={msg.role} accent={t.accent} />
 
                 <div className={`${msg.kind === 'jobmatch' ? 'max-w-[88%]' : 'max-w-[80%]'} px-3.5 py-2.5 text-[13px] leading-relaxed ${bubbleClass(msg)}`}>
                   {msg.kind === 'jobmatch'
@@ -233,7 +242,7 @@ export default function Chatbot({ defaultOpen = false }) {
             {/* Progress */}
             {phase === 'sending' && (
               <div className="flex items-end gap-2">
-                <Avatar sender="bot" />
+                <Avatar sender="bot" accent={t.accent} />
                 <div className="bg-[#2a2a2a] border border-gray-700 rounded-2xl rounded-bl-[4px] px-4 py-3 flex gap-2 items-center">
                   <span className="flex gap-1.5" aria-hidden="true">
                     {[0, 0.2, 0.4].map((delay) => (
@@ -271,7 +280,7 @@ export default function Chatbot({ defaultOpen = false }) {
                 onClick={() => handleSend()}
                 aria-label="Send message"
                 disabled={!canType || !input.trim()}
-                className="w-8 h-8 bg-red-600 hover:bg-red-700 rounded-full flex items-center justify-center flex-shrink-0 transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className={`w-8 h-8 ${t.accentInteractive} rounded-full flex items-center justify-center flex-shrink-0 transition disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white`}
               >
                 <Send size={13} className="text-white" aria-hidden="true" />
               </button>

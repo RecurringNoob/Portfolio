@@ -1091,7 +1091,7 @@ const allProjects = {
     tags: ["RAG", "Agents", "Guardrails", "PII Redaction", "Hybrid Search"],
     links: { demo: "#", code: "https://github.com/RecurringNoob/CiteDesk" },
     metrics: [
-      { label: "Tests", value: "277 passing, offline" },
+      { label: "Tests (offline)", value: "277 passing" },
       { label: "Routing", value: "8 ordered rules" },
       { label: "Corpus", value: "790 Markdown files" },
       { label: "Retrieval", value: "FAISS + BM25, RRF" },
@@ -1140,8 +1140,8 @@ const allProjects = {
     tags: ["Caching", "RAG", "Redis", "Semantic Search", "Observability"],
     links: { demo: "#", code: "https://github.com/Utk-858/Context-aware-cache" },
     metrics: [
-      { label: "Cache lifetimes", value: "L1 24 h, L2 14 days" },
-      { label: "Default thresholds", value: "0.85 similarity and overlap" },
+      { label: "Cache lifetimes (L1 / L2)", value: "24 h / 14 d" },
+      { label: "Similarity threshold", value: "0.85 default" },
       { label: "Default store", value: "In-memory (FAISS opt-in)" },
       { label: "Benchmark", value: "15.0 s to 6.5 s (simulated)" },
       { label: "Tests", value: "3 test files" },
@@ -1182,8 +1182,8 @@ const allProjects = {
     tags: ["OpenAPI", "Dependency Graph", "Developer Tooling", "Schema Matching"],
     links: { demo: "#", code: "https://github.com/RecurringNoob/ToolDAG" },
     metrics: [
-      { label: "Tests", value: "131 passing (Bun)" },
-      { label: "GitHub + Calendar specs", value: "1,325 operations, 1,205 edges" },
+      { label: "Tests (Bun)", value: "131 passing" },
+      { label: "Edges from 1,325 operations", value: "1,205" },
       { label: "Longest chain", value: "6 prerequisite calls" },
       { label: "Edge accuracy", value: "Not yet measured" },
     ],
@@ -1225,8 +1225,8 @@ const allProjects = {
     tags: ["Web Scraping", "CLI", "Plugins", "SQLite", "Polite Crawling"],
     links: { demo: "#", code: "https://github.com/RecurringNoob/scraper" },
     metrics: [
-      { label: "Tests", value: "33 passing (fake HTTP site)" },
-      { label: "Workers", value: "8 threads by default" },
+      { label: "Tests (fake HTTP site)", value: "33 passing" },
+      { label: "Default workers", value: "8 threads" },
       { label: "Per-host delay", value: "1.0 s, doubled on 429/503" },
       { label: "Response cap", value: "10 MB" },
       { label: "Export", value: "CSV, JSONL, JSON, Parquet" },
