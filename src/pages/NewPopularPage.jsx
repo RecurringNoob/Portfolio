@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, TrendingUp, Star, Zap } from 'lucide-react';
 import { useProfile } from '../contexts/useProfile.js';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
 
 // Animated, keyboard-accessible link (cards are real links: Tab, Enter, middle-click)
 const MotionLink = motion.create(Link);
@@ -10,6 +11,7 @@ const MotionLink = motion.create(Link);
 export default function NewPopularPage() {
   const navigate  = useNavigate();
   const { profile } = useProfile();
+  useDocumentTitle('New & Popular');
 
   const allProjects = useMemo(() => {
     if (!profile?.sections) return [];
@@ -165,7 +167,7 @@ export default function NewPopularPage() {
                     {project.match && (
                       <span className="text-emerald-400 text-xs font-semibold">{project.match}</span>
                     )}
-                    <span className="text-gray-600 text-xs">{project.year}</span>
+                    <span className="text-gray-500 text-xs">{project.year}</span>
                   </div>
                 </MotionLink>
               ))}

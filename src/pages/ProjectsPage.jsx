@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Search, Filter, X, ExternalLink } from 'lucide-react';
 import { useProfile } from '../contexts/useProfile.js';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { profiles } from '../data/profiles';
 import MyListButton from '../components/MyListButton.jsx';
 import { motion } from 'framer-motion';
@@ -11,6 +12,7 @@ const CATEGORY_ALL = 'All';
 export default function ProjectsPage() {
   const navigate = useNavigate();
   const { profile } = useProfile();
+  useDocumentTitle('All Projects');
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Derive search directly from URL — no separate state needed.
@@ -220,7 +222,7 @@ function ProjectCard({ project, index }) {
 
         {/* Footer */}
         <div className="p-3">
-          <p className="text-sm font-semibold text-white truncate">{project.title}</p>
+          <p className="text-sm font-semibold text-white line-clamp-2" title={project.title}>{project.title}</p>
           <div className="flex items-center justify-between mt-1">
             <span className="text-[11px] text-gray-500">{project.year}</span>
             {project.category && (

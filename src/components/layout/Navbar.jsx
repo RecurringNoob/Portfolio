@@ -71,6 +71,7 @@ export default function Navbar({ profileColor, onTerminal }) {
         setSearchOpen(false);
         setSearchQuery('');
         setMobileOpen(false);
+        setProfileMenu(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -146,6 +147,9 @@ export default function Navbar({ profileColor, onTerminal }) {
             {/* Slide-in panel */}
             <motion.aside
               key="drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation menu"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
@@ -225,7 +229,7 @@ export default function Navbar({ profileColor, onTerminal }) {
                 >
                   <TerminalIcon size={16} className="text-emerald-400" />
                   Open Terminal
-                  <span className="ml-auto text-[10px] text-gray-600 font-mono bg-white/5 px-1.5 py-0.5 rounded">
+                  <span className="ml-auto text-[10px] text-gray-500 font-mono bg-white/5 px-1.5 py-0.5 rounded">
                     Ctrl+`
                   </span>
                 </button>

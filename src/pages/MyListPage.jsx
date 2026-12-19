@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, BookmarkX, Plus, ListVideo, Share2, Check } from 'lucide-react';
 import { useMyList } from '../hooks/useMyList.js';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
 import { getProject } from '../data/profiles';
 
 const MAX_SHARED = 40;
@@ -30,6 +31,7 @@ export default function MyListPage() {
   const { list, remove } = useMyList();
 
   const isShared = pathname === '/list';
+  useDocumentTitle(isShared ? 'Shared list' : 'My List');
   const ids = isShared ? parseIds(params.get('ids')) : list;
   const idsKey = ids.join(',');
 
@@ -146,7 +148,7 @@ export default function MyListPage() {
               ) : (
                 <>
                   <p className="text-gray-400 text-lg font-semibold">Your list is empty</p>
-                  <p className="text-gray-600 text-sm mt-2 max-w-xs">
+                  <p className="text-gray-500 text-sm mt-2 max-w-xs">
                     Hit the <Plus size={12} className="inline" aria-hidden="true" /> button on any project card to save it here.
                   </p>
                   <button

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useProfile } from '../contexts/useProfile.js';
 import { User, Code, Brain, ArrowLeft, FileText } from 'lucide-react';
 import { pingServer } from '../service/chatService.js';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
 
 // The CV view is the home page now, so it is not a profile here.
 const profiles = {
@@ -21,6 +22,7 @@ const subtitles = {
 export default function ProfileSelectionPage() {
   const { selectProfile } = useProfile();
   const navigate = useNavigate();
+  useDocumentTitle("Who's watching?");
 
   // Wake the chatbot backend while the visitor is choosing a profile
   useEffect(() => {
@@ -80,7 +82,7 @@ export default function ProfileSelectionPage() {
             <span className="text-gray-400 mt-4 text-lg md:text-xl group-hover:text-white group-focus-visible:text-white transition-colors font-medium">
               {p.name}
             </span>
-            <span className="text-gray-600 text-xs mt-0.5 group-hover:text-gray-400 transition-colors">
+            <span className="text-gray-500 text-xs mt-0.5 group-hover:text-gray-400 transition-colors">
               {subtitles[key]}
             </span>
           </motion.button>

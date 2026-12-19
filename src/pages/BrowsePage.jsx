@@ -5,12 +5,14 @@ import Billboard from '../components/common/Billboard';
 import Row from '../components/common/Row';
 import ProjectModal from '../components/ProjectModal';
 import ChatLauncher from '../components/ChatLauncher';
+import useDocumentTitle from '../hooks/useDocumentTitle.js';
 
 // The terminal overlay is only needed once someone opens it (Ctrl + ` or the navbar icon)
 const Terminal = lazy(() => import('../components/Terminal'));
 
 export default function BrowsePage() {
   const { profile } = useProfile();
+  useDocumentTitle('Browse');
   const [selectedProject, setSelectedProject] = useState(null);
   const [isTerminalOpen, setIsTerminalOpen] = useState(false);
 

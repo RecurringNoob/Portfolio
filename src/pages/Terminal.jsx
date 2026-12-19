@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { profiles } from "../data/profiles";
 import { easterEggs, EGG_HINT } from "../terminal/easterEggs.js";
 import { useNavigate } from "react-router-dom";
+import useDocumentTitle from "../hooks/useDocumentTitle.js";
 
 /* ─────────────────────────────────────────────
    Cinematic Terminal — drop-in replacement
@@ -172,6 +173,7 @@ export const Terminal = ({ onClose }) => {
   ]);
 
   const navigate = useNavigate();
+  useDocumentTitle("Terminal");
   const bodyRef  = useRef(null);
   const inputRef = useRef(null);
 
@@ -621,6 +623,9 @@ export const Terminal = ({ onClose }) => {
         ref={bodyRef}
         style={S.body}
         className="term-body-scroll"
+        role="log"
+        aria-label="Terminal output"
+        tabIndex={0}
         onClick={() => inputRef.current?.focus()}
       >
         {/* ASCII banner */}

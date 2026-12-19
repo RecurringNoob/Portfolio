@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Tailwind's default gray-500 (#6a7282) measures 3.4-3.8:1 on this site's dark surfaces, which
+   fails WCAG AA for the small secondary text it is used for. This value is ~5:1 on #141414 and
+   still reads as "muted". */
+@theme {
+  --color-gray-500: #7f8898;
+}
+
 /* Devices whose primary input cannot hover (phones, tablets). Used instead of Tailwind's
    built-in `not-hover:`, which also emits a `:not(:hover)` rule that applies on desktop. */
 @custom-variant no-hover (@media (hover: none));
