@@ -72,31 +72,32 @@ export default function Row({ title, projects, onSelect }) {
   };
 
   // Arrows are for mouse/keyboard; on touch devices (no hover) rows are swiped instead.
+  // Arrows overlay the track edges (inside the row's side padding) instead of sitting in their own
+  // columns, so the first poster lines up with the title above it.
   const arrowClass =
-    `shrink-0 w-10 h-10 flex items-center justify-center bg-black/60 rounded-full text-white
+    `absolute top-0 bottom-0 z-20 w-12 flex items-center justify-center text-white max-md:hidden
      opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 transition
-     hover:bg-black/80 z-10 no-hover:hidden
-     focus:outline-none focus-visible:ring-2 focus-visible:ring-white`;
+     no-hover:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white`;
 
   return (
     <section aria-label={title} className="px-4 md:px-12 my-10 group/row">
       <h2 className="text-white text-xl font-bold mb-4">{title}</h2>
 
-      {/* Wrapper: arrow buttons sit OUTSIDE the scroll track, row fills the middle */}
-      <div className="flex items-center gap-2">
+      {/* Full-bleed wrapper: the track scrolls edge to edge, its own padding re-aligns the posters */}
+      <div className="relative -mx-4 md:-mx-12">
         <button
           type="button"
           onClick={() => scroll('left')}
           aria-label={`Scroll ${title} left`}
-          className={arrowClass}
+          className={`${arrowClass} left-0 bg-linear-to-r from-[#141414]/90 to-transparent`}
         >
-          <ChevronLeft size={28} aria-hidden="true" />
+          <ChevronLeft size={28} aria-hidden="true" className="drop-shadow" />
         </button>
 
         {/* Scrollable row (snaps to posters when swiped) */}
         <div
           ref={rowRef}
-          className="flex gap-2 overflow-x-auto scrollbar-hide py-4 flex-1 snap-x snap-proximity"
+          className="flex gap-2 overflow-x-auto scrollbar-hide py-4 px-4 md:px-12 snap-x snap-proximity scroll-px-4 md:scroll-px-12"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {projects.map((p) => (
@@ -108,9 +109,9 @@ export default function Row({ title, projects, onSelect }) {
           type="button"
           onClick={() => scroll('right')}
           aria-label={`Scroll ${title} right`}
-          className={arrowClass}
+          className={`${arrowClass} right-0 bg-linear-to-l from-[#141414]/90 to-transparent`}
         >
-          <ChevronRight size={28} aria-hidden="true" />
+          <ChevronRight size={28} aria-hidden="true" className="drop-shadow" />
         </button>
       </div>
     </section>

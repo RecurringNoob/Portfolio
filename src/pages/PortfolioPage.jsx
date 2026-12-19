@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { pingServer } from "../service/chatService.js";
 import { prefetchNetflix } from "../lazyPages.js";
 import ChatLauncher from "../components/ChatLauncher.jsx";
 import { openChat } from "../chat/openChat.js";
 import { getProject } from "../data/profiles";
 import { CV_PROJECT_IDS } from "../data/cvProjects.js";
+import useDocumentTitle from "../hooks/useDocumentTitle.js";
 
 // Warm up the (code-split) Netflix experience as soon as the visitor shows intent
 const netflixIntent = {
@@ -68,7 +69,6 @@ const FEATURED_PROJECTS = CV_PROJECT_IDS
     summary: p.description,
     stack: p.technologies,
     metrics: p.metrics.slice(0, 3),
-    link: p.links.code !== "#" ? p.links.code : p.links.demo,
   }));
 
 // ─── STYLES (injected once) ───────────────────────────────────────────────────
@@ -88,6 +88,10 @@ const CSS = `
   --glass: rgba(248,250,252,0.03); --border: rgba(255,255,255,0.08);
   --font-sans: 'Syne', sans-serif; --font-mono: 'DM Mono', monospace;
   --font-display: 'Fraunces', serif;
+  /* Sections centre their content in a 1100px column; the nav, hero and footer now share that same left/right edge
+     (the hero used to sit ~90px left of everything below it on wide screens). */
+  --gutter: clamp(1.5rem,6vw,5rem); --page-max: 1100px;
+  --edge: max(var(--gutter), calc((100% - var(--page-max)) / 2));
 }
 
 html { scroll-behavior: smooth; }
@@ -107,14 +111,17 @@ body {
   position: fixed; width: 8px; height: 8px; border-radius: 50%;
   background: var(--white); pointer-events: none; z-index: 9999;
   transform: translate(-50%,-50%); mix-blend-mode: difference;
-  transition: transform 0.1s ease;
+  transition: transform 0.1s ease, opacity 0.25s ease;
+  opacity: 0; /* shown after the first mouse move, so it never sits in the top-left corner */
 }
 #cursor-ring {
   position: fixed; width: 36px; height: 36px; border-radius: 50%;
   border: 1px solid rgba(168,85,247,0.5); pointer-events: none; z-index: 9998;
   transform: translate(-50%,-50%);
-  transition: transform 0.18s ease, width 0.18s ease, height 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.18s ease, width 0.18s ease, height 0.18s ease, border-color 0.18s ease, opacity 0.25s ease;
+  opacity: 0;
 }
+.portfolio-root.cursor-live #cursor-dot, .portfolio-root.cursor-live #cursor-ring { opacity: 1; }
 
 .portfolio-root::before {
   content:''; position: fixed; inset: 0; pointer-events: none; z-index: 1000;
@@ -132,7 +139,7 @@ body {
 .p-nav {
   position: fixed; top:0; left:0; right:0; z-index: 200;
   height: 72px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 clamp(1.5rem,5vw,4rem);
+  padding: 0 var(--edge);
   background: rgba(10,10,15,0.85); backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
 }
@@ -176,7 +183,7 @@ body {
 .netflix-cta { margin-top:3rem; padding:1.5rem; border-radius:20px; background:rgba(229,9,20,.07); border:1px solid rgba(229,9,20,.28); }
 .netflix-cta-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .netflix-cta-title { font-size:1.05rem; font-weight:800; }
-.netflix-cta-sub { font-family:var(--font-mono); font-size:.7rem; color:rgba(255,255,255,.5); margin-top:.2rem; }
+.netflix-cta-sub { font-family:var(--font-mono); font-size:.7rem; color:rgba(255,255,255,.68); margin-top:.2rem; }
 .poster-strip { display:flex; gap:.6rem; overflow-x:auto; padding-bottom:.4rem; scroll-snap-type:x proximity; }
 .poster { position:relative; flex:0 0 auto; width:180px; height:100px; border-radius:8px; overflow:hidden; scroll-snap-align:start; text-decoration:none; transition:transform .25s; }
 .poster:hover { transform:scale(1.05); }
@@ -200,7 +207,7 @@ body {
 /* HERO */
 #hero {
   min-height: 100vh; display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 8rem clamp(1.5rem,6vw,5rem) 5rem; position: relative; overflow: hidden;
+  padding: 8rem var(--edge) 5rem; position: relative; overflow: hidden;
 }
 .hero-glow-1 {
   position: absolute; top:-10%; right:-5%; width:600px; height:600px; border-radius:50%;
@@ -220,16 +227,16 @@ body {
 .hero-tag { display:flex; align-items:center; gap:.75rem; margin-bottom:2rem; opacity:0; animation:fade-up .6s ease forwards .2s; }
 .hero-tag-dots { display:flex; gap:5px; }
 .hero-tag-dots span { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.3); }
-.hero-tag-text { font-family:var(--font-mono); font-size:.68rem; color:rgba(255,255,255,.45); letter-spacing:.2em; text-transform:uppercase; }
+.hero-tag-text { font-family:var(--font-mono); font-size:.68rem; color:rgba(255,255,255,.62); letter-spacing:.2em; text-transform:uppercase; }
 .hero-name {
   font-family:var(--font-display); font-size:clamp(3.5rem,10vw,8rem);
   font-weight:900; letter-spacing:-0.04em; line-height:0.9; margin-bottom:1.5rem;
   opacity:0; animation:fade-up .7s ease forwards .3s;
 }
 .hero-name .first { color:var(--white); }
-.hero-name .last { color:rgba(255,255,255,.35); }
-.hero-tagline { font-size:clamp(.95rem,2vw,1.15rem); color:rgba(255,255,255,.6); max-width:520px; margin-bottom:.5rem; line-height:1.7; opacity:0; animation:fade-up .6s ease forwards .4s; }
-.hero-sub { font-size:clamp(.85rem,1.6vw,1rem); color:rgba(255,255,255,.35); max-width:480px; margin-bottom:2.5rem; line-height:1.7; opacity:0; animation:fade-up .6s ease forwards .45s; }
+.hero-name .last { color:rgba(255,255,255,.4); }
+.hero-tagline { font-size:clamp(.95rem,2vw,1.15rem); color:rgba(255,255,255,.78); max-width:520px; margin-bottom:.5rem; line-height:1.7; opacity:0; animation:fade-up .6s ease forwards .4s; }
+.hero-sub { font-size:clamp(.85rem,1.6vw,1rem); color:rgba(255,255,255,.62); max-width:480px; margin-bottom:2.5rem; line-height:1.7; opacity:0; animation:fade-up .6s ease forwards .45s; }
 .hero-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; opacity:0; animation:fade-up .5s ease forwards .5s; }
 .btn-primary {
   display:inline-flex; align-items:center; gap:.45rem;
@@ -246,26 +253,26 @@ body {
   transition:color .2s,border-color .2s,transform .15s;
 }
 .btn-secondary:hover { color:var(--white); border-color:rgba(255,255,255,.45); transform:translateY(-1px); }
-.hero-location { display:inline-flex; align-items:center; gap:.35rem; font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.35); }
+.hero-location { display:inline-flex; align-items:center; gap:.35rem; font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.58); }
 .hero-stats { display:flex; flex-wrap:wrap; gap:2.5rem; margin-top:5rem; padding-top:2rem; border-top:1px solid rgba(255,255,255,.08); opacity:0; animation:fade-up .8s ease forwards .6s; }
 .stat-value { font-family:var(--font-display); font-size:1.8rem; font-weight:900; letter-spacing:-.03em; }
-.stat-label { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.4); text-transform:uppercase; letter-spacing:.2em; margin-top:.3rem; }
+.stat-label { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.6); text-transform:uppercase; letter-spacing:.2em; margin-top:.3rem; }
 .scroll-hint { position:absolute; bottom:1.5rem; right:2.5rem; display:flex; flex-direction:column; align-items:center; gap:3px; opacity:.3; animation:bob 2s ease-in-out infinite; }
 .scroll-hint span { font-family:var(--font-mono); font-size:.6rem; text-transform:uppercase; letter-spacing:.2em; }
 @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
 
 /* MACBOOK */
 .macbook-wrap {
-  position:absolute; right:clamp(-4rem,5vw,4rem); top:50%;
+  position:absolute; right:max(-1rem, calc(var(--edge) - 3rem)); top:50%;
   transform:translateY(-50%) perspective(1200px) rotateY(-12deg) rotateX(5deg);
   animation:float-mac 6s ease-in-out infinite; display:none;
 }
-@media(min-width:900px){ .macbook-wrap { display:block; } }
+@media(min-width:1180px){ .macbook-wrap { display:block; } }
 @keyframes float-mac {
   0%,100%{transform:translateY(-50%) perspective(1200px) rotateY(-12deg) rotateX(5deg) translateY(0)}
   50%{transform:translateY(-50%) perspective(1200px) rotateY(-12deg) rotateX(5deg) translateY(-12px)}
 }
-.macbook { width:380px; filter:drop-shadow(0 40px 80px rgba(0,0,0,.65)) drop-shadow(0 0 40px rgba(168,85,247,.12)); }
+.macbook { width:clamp(300px,26vw,380px); filter:drop-shadow(0 40px 80px rgba(0,0,0,.65)) drop-shadow(0 0 40px rgba(168,85,247,.12)); }
 .mac-screen { background:#1a1a2e; border-radius:8px 8px 0 0; padding:.5rem; position:relative; }
 .mac-screen-inner { border-radius:4px; overflow:hidden; background:linear-gradient(135deg,#0f0f1a 0%,#1a1a3e 50%,#0a0a1f 100%); height:220px; position:relative; }
 .mac-screen-glow { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 50%,rgba(168,85,247,.25) 0%,transparent 60%); }
@@ -282,7 +289,7 @@ body {
 .max-wrap { max-width:1100px; margin:0 auto; }
 .section-label { display:flex; align-items:center; gap:.75rem; margin-bottom:2.5rem; }
 .section-label-line { width:32px; height:1px; background:rgba(255,255,255,.28); }
-.section-label-text { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.45); text-transform:uppercase; letter-spacing:.25em; }
+.section-label-text { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.62); text-transform:uppercase; letter-spacing:.25em; }
 
 /* SKILLS */
 .skills-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:.75rem; }
@@ -290,44 +297,44 @@ body {
   background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09);
   border-radius:16px; padding:1.25rem;
   transition:background .25s,border-color .25s,transform .25s;
-  opacity:0; transform:translateY(16px);
+  opacity:0; translate:0 16px;
 }
 .skill-card.visible { animation:card-in .4s ease forwards; }
-@keyframes card-in { to { opacity:1; transform:translateY(0); } }
+@keyframes card-in { to { opacity:1; translate:0 0; } }
 .skill-card:hover { background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.15); transform:translateY(-2px); }
 .skill-card-header { display:flex; align-items:center; gap:.6rem; margin-bottom:1rem; }
 .skill-icon { width:28px; height:28px; border-radius:8px; background:rgba(255,255,255,.1); display:flex; align-items:center; justify-content:center; font-size:.85rem; }
 .skill-name { font-size:.82rem; font-weight:600; color:rgba(255,255,255,.85); }
 .skill-pills { display:flex; flex-wrap:wrap; gap:.35rem; }
-.skill-pill { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.55); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); padding:.22rem .65rem; border-radius:999px; }
+.skill-pill { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.7); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); padding:.22rem .65rem; border-radius:999px; }
 
 /* EXPERIENCE */
-.exp-row { display:flex; flex-direction:column; gap:1.5rem; padding:2rem 0; border-bottom:1px solid rgba(255,255,255,.07); opacity:0; transform:translateY(20px); }
+.exp-row { display:flex; flex-direction:column; gap:1.5rem; padding:2rem 0; border-bottom:1px solid rgba(255,255,255,.07); opacity:0; translate:0 20px; }
 .exp-row.visible { animation:card-in .5s ease forwards; }
 @media(min-width:768px){ .exp-row { flex-direction:row; gap:3rem; } }
 .exp-meta { min-width:200px; flex-shrink:0; }
-.exp-period { font-family:var(--font-mono); font-size:.7rem; color:rgba(255,255,255,.4); margin-bottom:.25rem; }
+.exp-period { font-family:var(--font-mono); font-size:.7rem; color:rgba(255,255,255,.6); margin-bottom:.25rem; }
 .exp-type { font-family:var(--font-mono); font-size:.7rem; color:#34d399; font-weight:500; }
 .exp-role { font-size:1.1rem; font-weight:700; margin-bottom:.25rem; }
-.exp-company { font-size:.85rem; color:rgba(255,255,255,.5); font-weight:500; margin-bottom:1rem; }
-.exp-summary { font-size:.82rem; color:rgba(255,255,255,.6); line-height:1.7; margin-bottom:1.25rem; }
+.exp-company { font-size:.85rem; color:rgba(255,255,255,.68); font-weight:500; margin-bottom:1rem; }
+.exp-summary { font-size:.82rem; color:rgba(255,255,255,.74); line-height:1.7; margin-bottom:1.25rem; }
 .exp-highlights { list-style:none; display:flex; flex-direction:column; gap:.65rem; margin-bottom:1.25rem; }
-.exp-highlights li { display:flex; align-items:flex-start; gap:.7rem; font-size:.8rem; color:rgba(255,255,255,.55); }
+.exp-highlights li { display:flex; align-items:flex-start; gap:.7rem; font-size:.8rem; color:rgba(255,255,255,.7); }
 .exp-highlights li::before { content:''; width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.3); flex-shrink:0; margin-top:.45rem; }
 .tech-pills { display:flex; flex-wrap:wrap; gap:.35rem; }
-.tech-pill { font-family:var(--font-mono); font-size:.62rem; color:rgba(255,255,255,.45); border:1px solid rgba(255,255,255,.1); padding:.18rem .55rem; border-radius:999px; }
+.tech-pill { font-family:var(--font-mono); font-size:.62rem; color:rgba(255,255,255,.64); border:1px solid rgba(255,255,255,.1); padding:.18rem .55rem; border-radius:999px; }
 
 /* PROJECTS */
 .projects-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:2.5rem; }
 .projects-more { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem 1.5rem; margin-top:1.5rem; }
-.ask-link { background:none; border:none; padding:.4rem 0; font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.55); cursor:pointer; transition:color .2s; }
+.ask-link { background:none; border:none; padding:.4rem 0; font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.72); cursor:pointer; transition:color .2s; }
 .ask-link:hover, .ask-link:focus-visible { color:var(--violet); }
 .projects-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:1rem; }
 .project-card {
   background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);
   border-radius:20px; padding:1.5rem; cursor:pointer; position:relative; overflow:hidden;
   transition:background .3s cubic-bezier(.16,1,.3,1), border-color .3s ease, transform .35s cubic-bezier(.16,1,.3,1);
-  opacity:0; transform:translateY(20px);
+  opacity:0; translate:0 20px;
 }
 .project-card.visible { animation:card-in .45s ease forwards; }
 .project-card::before {
@@ -341,66 +348,68 @@ body {
 .project-card-top { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:1rem; }
 .cat-tag { font-family:var(--font-mono); font-size:.65rem; font-weight:500; padding:.3rem .75rem; border-radius:999px; border:1px solid; }
 .project-title { font-size:.92rem; font-weight:700; margin-bottom:.6rem; line-height:1.4; }
-.project-summary { font-size:.78rem; color:rgba(255,255,255,.6); line-height:1.7; margin-bottom:1rem; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.project-summary { font-size:.78rem; color:rgba(255,255,255,.74); line-height:1.7; margin-bottom:1rem; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .project-stack { display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:1rem; }
-.stack-chip { font-family:var(--font-mono); font-size:.6rem; color:rgba(255,255,255,.5); background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09); padding:.18rem .55rem; border-radius:999px; }
+.stack-chip { font-family:var(--font-mono); font-size:.6rem; color:rgba(255,255,255,.68); background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09); padding:.18rem .55rem; border-radius:999px; }
 .project-footer { display:flex; align-items:center; justify-content:space-between; padding-top:.75rem; border-top:1px solid rgba(255,255,255,.09); }
 .project-metrics { display:flex; gap:1.2rem; }
 .metric-val { font-size:.85rem; font-weight:800; }
-.metric-lbl { font-family:var(--font-mono); font-size:.58rem; color:rgba(255,255,255,.4); margin-top:1px; }
-.project-year { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.35); }
+.metric-lbl { font-family:var(--font-mono); font-size:.58rem; color:rgba(255,255,255,.6); margin-top:1px; }
+.project-year { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.58); }
 .diff-badge { font-family:var(--font-mono); font-size:.62rem; font-weight:600; }
 .diff-expert { color:#fca5a5; } .diff-advanced { color:#fcd34d; } .diff-normal { color:#6ee7b7; }
 .card-top-right { display:flex; align-items:center; gap:.5rem; opacity:0; transition:opacity .2s; }
 .project-card:hover .card-top-right { opacity:1; }
 
-/* DRAWER */
-.drawer-overlay { position:fixed; inset:0; background:rgba(0,0,0,.75); backdrop-filter:blur(4px); z-index:500; opacity:0; pointer-events:none; transition:opacity .25s; }
-.drawer-overlay.open { opacity:1; pointer-events:all; }
-.drawer-panel { position:fixed; top:0; right:0; bottom:0; width:100%; max-width:480px; background:#0e0e14; border-left:1px solid rgba(255,255,255,.1); z-index:501; overflow-y:auto; transform:translateX(100%); transition:transform .35s cubic-bezier(.16,1,.3,1); }
-.drawer-panel.open { transform:translateX(0); }
-.drawer-inner { padding:2rem; }
-.drawer-close { width:32px; height:32px; border-radius:50%; border:1px solid rgba(255,255,255,.18); background:transparent; color:rgba(255,255,255,.5); cursor:pointer; display:flex; align-items:center; justify-content:center; margin-bottom:2rem; font-size:1rem; transition:border-color .2s,color .2s; }
-.drawer-close:hover { border-color:rgba(255,255,255,.4); color:var(--white); }
-.drawer-title { font-size:1.5rem; font-weight:800; margin-bottom:.3rem; line-height:1.2; }
-.drawer-meta { display:flex; align-items:center; gap:.75rem; margin-bottom:1.5rem; }
-.drawer-desc { font-size:.85rem; color:rgba(255,255,255,.65); line-height:1.75; margin-bottom:2rem; }
-.drawer-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem; margin-bottom:2rem; }
-.drawer-metric { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:.85rem; }
-.drawer-metric-val { font-size:1.1rem; font-weight:800; }
-.drawer-metric-lbl { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.45); margin-top:.25rem; }
-.drawer-stack-label { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.4); text-transform:uppercase; letter-spacing:.2em; margin-bottom:.65rem; }
-.drawer-stack { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:2rem; }
-.drawer-chip { font-family:var(--font-mono); font-size:.72rem; color:rgba(255,255,255,.6); background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); padding:.3rem .75rem; border-radius:999px; }
-.drawer-link { display:inline-flex; align-items:center; gap:.5rem; font-family:var(--font-mono); font-size:.78rem; color:rgba(255,255,255,.65); border:1px solid rgba(255,255,255,.14); padding:.6rem 1.1rem; border-radius:999px; text-decoration:none; transition:color .2s,border-color .2s; }
-.drawer-link:hover { color:var(--white); border-color:rgba(255,255,255,.35); }
-
 /* EDUCATION / LEADERSHIP */
 .edu-lead-grid { display:grid; grid-template-columns:1fr; gap:4rem; }
 @media(min-width:768px){ .edu-lead-grid { grid-template-columns:1fr 1fr; } }
 .edu-icon-row { display:flex; align-items:center; gap:.5rem; margin-bottom:.6rem; }
-.edu-period { font-family:var(--font-mono); font-size:.68rem; color:rgba(255,255,255,.4); }
+.edu-period { font-family:var(--font-mono); font-size:.68rem; color:rgba(255,255,255,.6); }
 .edu-degree { font-size:1rem; font-weight:700; margin-bottom:.25rem; }
-.edu-inst { font-size:.82rem; color:rgba(255,255,255,.5); margin-bottom:1.25rem; }
+.edu-inst { font-size:.82rem; color:rgba(255,255,255,.68); margin-bottom:1.25rem; }
 .edu-tags { display:flex; flex-wrap:wrap; gap:.35rem; }
-.edu-tag { font-family:var(--font-mono); font-size:.62rem; color:rgba(255,255,255,.45); border:1px solid rgba(255,255,255,.09); padding:.18rem .55rem; border-radius:999px; }
+.edu-tag { font-family:var(--font-mono); font-size:.62rem; color:rgba(255,255,255,.64); border:1px solid rgba(255,255,255,.09); padding:.18rem .55rem; border-radius:999px; }
 .lead-role { font-size:1rem; font-weight:700; margin-bottom:1.25rem; }
 .lead-list { list-style:none; display:flex; flex-direction:column; gap:.75rem; }
-.lead-list li { display:flex; align-items:flex-start; gap:.65rem; font-size:.8rem; color:rgba(255,255,255,.58); }
+.lead-list li { display:flex; align-items:flex-start; gap:.65rem; font-size:.8rem; color:rgba(255,255,255,.72); }
 .lead-list li::before { content:''; width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.3); flex-shrink:0; margin-top:.4rem; }
 
 /* CONTACT */
 .contact-heading { font-family:var(--font-display); font-size:clamp(2.2rem,5vw,4rem); font-weight:900; letter-spacing:-0.03em; line-height:1.05; margin-bottom:1.5rem; }
-.contact-sub { font-size:.88rem; color:rgba(255,255,255,.55); line-height:1.75; max-width:480px; margin-bottom:2rem; }
+.contact-sub { font-size:.88rem; color:rgba(255,255,255,.72); line-height:1.75; max-width:480px; margin-bottom:2rem; }
 .contact-actions { display:flex; flex-wrap:wrap; gap:.75rem; }
 
 /* FOOTER */
-.p-footer { padding:1.5rem clamp(1.5rem,6vw,5rem); border-top:1px solid rgba(255,255,255,.07); display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between; }
-.footer-copy { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.3); }
-.footer-sig { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.2); }
+.p-footer { padding:1.5rem var(--edge); border-top:1px solid rgba(255,255,255,.07); display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between; }
+.footer-copy { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.58); }
+.footer-sig { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.45); }
 
 /* ANIMATIONS */
 @keyframes fade-up { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+
+/* POLISH */
+a.project-card { display:flex; flex-direction:column; color:inherit; text-decoration:none; }
+.project-card .project-footer { margin-top:auto; }
+.project-card:focus-visible { outline:2px solid var(--violet); outline-offset:3px; background:rgba(255,255,255,.09); border-color:rgba(168,85,247,.35); }
+.project-card:focus-visible .card-top-right { opacity:1; }
+@media (hover:none) { .card-top-right { opacity:1; } }
+.poster { background:linear-gradient(135deg,#2a1f4d,#12304a); }
+.nav-link.active { color:var(--white); }
+.nav-link.active::after { left:0; right:0; }
+.section-label-text { font-weight:400; }
+.hero-actions + .hero-actions { margin-top:.9rem; animation-delay:.58s; }
+.hero-stats { display:grid; grid-template-columns:repeat(3,auto); justify-content:start; gap:1.25rem 3rem; }
+.scroll-hint { left:0; right:0; margin-inline:auto; width:max-content; }
+@media(max-width:640px){
+  .hero-stats { grid-template-columns:repeat(3,1fr); gap:1rem; margin-top:3rem; }
+  .stat-label { letter-spacing:.12em; }
+  .scroll-hint { display:none; }
+}
+@media(max-width:480px){
+  .hero-actions { gap:.6rem; }
+  .hero-actions .btn-primary, .hero-actions .btn-secondary, .hero-actions .btn-netflix { padding:.6rem 1rem; font-size:.76rem; }
+}
 
 /* CATEGORY COLORS */
 .cat-purple { background:rgba(88,28,135,.4); color:#d8b4fe; border-color:rgba(147,51,234,.4); }
@@ -426,6 +435,14 @@ const MailIcon = ({ size = 14 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
     <polyline points="22,6 12,12 2,6"/>
+  </svg>
+);
+
+const DownloadIcon = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
   </svg>
 );
 
@@ -458,14 +475,6 @@ const UsersIcon = () => (
   </svg>
 );
 
-const ExternalLinkIcon = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-    <polyline points="15 3 21 3 21 9"/>
-    <line x1="10" y1="14" x2="21" y2="3"/>
-  </svg>
-);
-
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 const diffClass = (d) =>
@@ -474,9 +483,9 @@ const diffClass = (d) =>
 // ─── MAIN COMPONENT ──────────────────────────────────────────────────────────
 
 export default function PortfolioPage() {
-  const [drawer, setDrawer] = useState(null); // project object or null
+  const [activeSection, setActiveSection] = useState("");
   const rootRef = useRef(null);
-  const navigate = useNavigate();
+  useDocumentTitle();
 
   // Wake the chatbot backend (e.g. a sleeping free-tier server) while the visitor reads
   useEffect(() => {
@@ -502,22 +511,20 @@ useLayoutEffect(() => {
   };
 }, []);
 
-  // Lock body scroll when drawer is open
-  useEffect(() => {
-    document.body.style.overflow = drawer ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [drawer]);
-
   // Cursor
   useEffect(() => {
     const dot = document.getElementById("cursor-dot");
     const ring = document.getElementById("cursor-ring");
     if (!dot || !ring) return;
 
-    let mx = 0, my = 0, rx = 0, ry = 0, raf;
+    let mx = 0, my = 0, rx = 0, ry = 0, raf, live = false;
 
     const onMove = (e) => {
       mx = e.clientX; my = e.clientY;
+      if (!live) { // first movement: start the ring where the pointer is, then reveal both
+        live = true; rx = mx; ry = my;
+        rootRef.current?.classList.add("cursor-live");
+      }
       dot.style.left = mx + "px"; dot.style.top = my + "px";
     };
     document.addEventListener("mousemove", onMove);
@@ -531,7 +538,8 @@ useLayoutEffect(() => {
 
     const grow = () => { ring.style.width = "56px"; ring.style.height = "56px"; };
     const shrink = () => { ring.style.width = "36px"; ring.style.height = "36px"; };
-    document.querySelectorAll("a, button, .project-card").forEach((el) => {
+    const targets = document.querySelectorAll("a, button");
+    targets.forEach((el) => {
       el.addEventListener("mouseenter", grow);
       el.addEventListener("mouseleave", shrink);
     });
@@ -539,7 +547,27 @@ useLayoutEffect(() => {
     return () => {
       document.removeEventListener("mousemove", onMove);
       cancelAnimationFrame(raf);
+      targets.forEach((el) => {
+        el.removeEventListener("mouseenter", grow);
+        el.removeEventListener("mouseleave", shrink);
+      });
     };
+  }, []);
+
+  // Scroll-spy: highlight the nav link for the section in the middle of the viewport
+  useEffect(() => {
+    const NAV_IDS = ["skills", "experience", "projects"];
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) setActiveSection(NAV_IDS.includes(e.target.id) ? e.target.id : "");
+      }),
+      { rootMargin: "-45% 0px -50% 0px" }
+    );
+    ["hero", ...NAV_IDS, "education", "contact"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
   }, []);
 
   // IntersectionObserver for scroll-reveal
@@ -560,18 +588,25 @@ useLayoutEffect(() => {
       <div id="cursor-ring" />
 
       {/* NAV */}
-      <nav className="p-nav">
-        <a href="#" className="nav-logo">TK</a>
+      <nav className="p-nav" aria-label="Primary">
+        <a href="#" className="nav-logo" aria-label="Back to top">TK</a>
         <div className="nav-links">
-          <a href="#skills" className="nav-link">Skills</a>
-          <a href="#experience" className="nav-link">Work</a>
-          <a href="#projects" className="nav-link">Projects</a>
+          {[["skills", "Skills"], ["experience", "Work"], ["projects", "Projects"]].map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className={`nav-link${activeSection === id ? " active" : ""}`}
+              aria-current={activeSection === id ? "location" : undefined}
+            >
+              {label}
+            </a>
+          ))}
           <a href="#contact" className="nav-cta">Let's Talk</a>
           <Link to="/select-profile" className="nav-netflix" {...netflixIntent}>&#9654; Netflix view</Link>
         </div>
         <div className="nav-status" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span className="p-dot" />
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.65rem", color: "rgba(255,255,255,0.45)" }}>Open to work</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.65rem", color: "rgba(255,255,255,0.68)" }}>Open to work</span>
         </div>
       </nav>
 
@@ -620,12 +655,17 @@ useLayoutEffect(() => {
           <p className="hero-tagline">I build intelligent systems and scalable web applications.</p>
           <p className="hero-sub">Currently pursuing B.Tech in CSE and open to exciting opportunities.</p>
           <div className="hero-actions">
-            <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-primary">
-              <GithubIcon size={14} /> GitHub
+            <a href="/resume.pdf" target="_blank" rel="noopener noreferrer" className="btn-primary">
+              <DownloadIcon size={14} /> Résumé
             </a>
             <a href="mailto:tanmaykh2004@gmail.com" className="btn-secondary">
               <MailIcon size={14} /> Get in touch
             </a>
+            <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              <GithubIcon size={14} /> GitHub
+            </a>
+          </div>
+          <div className="hero-actions">
             <Link to="/select-profile" className="btn-netflix" {...netflixIntent}>
               &#9654; Explore the Netflix version
             </Link>
@@ -645,7 +685,7 @@ useLayoutEffect(() => {
           ))}
         </div>
 
-        <div className="scroll-hint">
+        <div className="scroll-hint" aria-hidden="true">
           <span>scroll</span>
           <ChevronDownIcon />
         </div>
@@ -656,7 +696,7 @@ useLayoutEffect(() => {
         <div className="max-wrap">
           <div className="section-label">
             <span className="section-label-line" />
-            <span className="section-label-text">Skills &amp; Stack</span>
+            <h2 className="section-label-text">Skills &amp; Stack</h2>
           </div>
           <div className="skills-grid">
             {Object.entries(SKILLS).map(([name, { icon, pills }], i) => (
@@ -679,7 +719,7 @@ useLayoutEffect(() => {
         <div className="max-wrap">
           <div className="section-label">
             <span className="section-label-line" />
-            <span className="section-label-text">Work Experience</span>
+            <h2 className="section-label-text">Work Experience</h2>
           </div>
           <div className="exp-row">
             <div className="exp-meta">
@@ -711,26 +751,27 @@ useLayoutEffect(() => {
           <div className="projects-header">
             <div className="section-label" style={{ marginBottom: 0 }}>
               <span className="section-label-line" />
-              <span className="section-label-text">Selected Projects</span>
+              <h2 className="section-label-text">Selected Projects</h2>
             </div>
           </div>
 
           <div className="projects-grid">
             {FEATURED_PROJECTS.map((p, i) => (
-              <div
+              <Link
+                to={`/project/${p.id}`}
                 className="project-card"
                 key={p.id}
                 style={{ animationDelay: `${i * 0.07}s` }}
-                onClick={() => navigate(`/project/${p.id}`)}
+                aria-labelledby={`proj-${p.id}`}
               >
                 <div className="project-card-top">
                   <span className={`cat-tag ${CAT_CLASS[p.category] || "cat-purple"}`}>{p.category}</span>
                   <div className="card-top-right">
                     <span className={`diff-badge ${diffClass(p.difficulty)}`}>{p.difficulty}</span>
-                    <span style={{ color: "rgba(255,255,255,0.55)", fontSize: "0.85rem" }}>↗</span>
+                    <span aria-hidden="true" style={{ color: "rgba(255,255,255,0.7)", fontSize: "0.85rem" }}>→</span>
                   </div>
                 </div>
-                <div className="project-title">{p.title}</div>
+                <div className="project-title" id={`proj-${p.id}`}>{p.title}</div>
                 <div className="project-summary">{p.summary}</div>
                 <div className="project-stack">
                   {p.stack.slice(0, 4).map((s) => <span className="stack-chip" key={s}>{s}</span>)}
@@ -747,7 +788,7 @@ useLayoutEffect(() => {
                   </div>
                   <span className="project-year">{p.year}</span>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
 
@@ -774,7 +815,7 @@ useLayoutEffect(() => {
               <div className="poster-strip">
                 {STRIP_PROJECTS.map((p) => (
                   <Link to={`/project/${p.id}`} className="poster" key={p.id}>
-                    <img src={p.image} alt="" width={180} height={100} loading="lazy" decoding="async" />
+                    <img src={p.image} alt="" width={180} height={100} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                     <span>{p.title}</span>
                   </Link>
                 ))}
@@ -792,7 +833,7 @@ useLayoutEffect(() => {
             <div>
               <div className="section-label">
                 <span className="section-label-line" />
-                <span className="section-label-text">Education</span>
+                <h2 className="section-label-text">Education</h2>
               </div>
               <div className="edu-icon-row">
                 <GradCapIcon />
@@ -811,7 +852,7 @@ useLayoutEffect(() => {
             <div>
               <div className="section-label">
                 <span className="section-label-line" />
-                <span className="section-label-text">Leadership</span>
+                <h2 className="section-label-text">Leadership</h2>
               </div>
               <div className="edu-icon-row">
                 <UsersIcon />
@@ -842,6 +883,9 @@ useLayoutEffect(() => {
             <a href="mailto:tanmaykh2004@gmail.com" className="btn-primary" style={{ fontSize: "0.8rem" }}>
               <MailIcon size={13} /> tanmaykh2004@gmail.com
             </a>
+            <a href="/resume.pdf" target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ fontSize: "0.8rem" }}>
+              <DownloadIcon size={13} /> Résumé
+            </a>
             <a href="https://github.com/RecurringNoob" target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ fontSize: "0.8rem" }}>
               <GithubIcon size={13} /> RecurringNoob
             </a>
@@ -854,7 +898,7 @@ useLayoutEffect(() => {
 
       {/* FOOTER */}
       <footer className="p-footer">
-        <span className="footer-copy">© 2025 Tanmay Khandelwal</span>
+        <span className="footer-copy">© {new Date().getFullYear()} Tanmay Khandelwal</span>
         <span className="footer-sig">Crafted with precision ✦</span>
       </footer>
 
@@ -865,47 +909,6 @@ useLayoutEffect(() => {
         onPointerLeave={() => rootRef.current?.classList.remove("over-chat")}
       >
         <ChatLauncher theme="cv" />
-      </div>
-
-      {/* PROJECT DRAWER */}
-      <div className={`drawer-overlay${drawer ? " open" : ""}`} onClick={() => setDrawer(null)} />
-      <div className={`drawer-panel${drawer ? " open" : ""}`}>
-        {drawer && (
-          <div className="drawer-inner">
-            <button className="drawer-close" onClick={() => setDrawer(null)}>✕</button>
-            <span className={`cat-tag ${CAT_CLASS[drawer.category] || "cat-purple"}`} style={{ display: "inline-block", marginBottom: "1.25rem" }}>
-              {drawer.category}
-            </span>
-            <div className="drawer-title">{drawer.title}</div>
-            <div className="drawer-meta">
-              <span className={`diff-badge ${diffClass(drawer.difficulty)}`} style={{ fontSize: "0.72rem" }}>{drawer.difficulty}</span>
-              <span style={{ color: "rgba(255,255,255,0.25)" }}>·</span>
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.72rem", color: "rgba(255,255,255,0.45)" }}>{drawer.year}</span>
-            </div>
-            <p className="drawer-desc">{drawer.summary}</p>
-            {drawer.metrics.length > 0 && (
-              <div className="drawer-metrics">
-                {drawer.metrics.map((m) => (
-                  <div className="drawer-metric" key={m.label}>
-                    <div className="drawer-metric-val">{m.value}</div>
-                    <div className="drawer-metric-lbl">{m.label}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="drawer-stack-label">Tech stack</div>
-            <div className="drawer-stack">
-              {drawer.stack.map((s) => <span className="drawer-chip" key={s}>{s}</span>)}
-            </div>
-            {drawer.link && drawer.link !== "#" && (
-              <a href={drawer.link} target="_blank" rel="noopener noreferrer" className="drawer-link">
-                <GithubIcon size={13} />
-                View on GitHub
-                <ExternalLinkIcon />
-              </a>
-            )}
-          </div>
-        )}
       </div>
     </main>
   );

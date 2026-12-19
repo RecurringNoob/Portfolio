@@ -3,10 +3,11 @@ import { Play, Info } from 'lucide-react';
 
 export default function Billboard({ hero }) {
   return (
-    <header className="relative h-[75vh] min-h-[500px] w-full overflow-hidden">
+    <header className="relative h-[75vh] min-h-[500px] w-full overflow-hidden bg-linear-to-br from-[#2b1d4f] to-[#0f2f4a]">
       <img
         src={hero.image}
-        alt={hero.title}
+        alt=""
+        onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
         width={1200}
         height={675}
         fetchPriority="high"
