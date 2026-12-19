@@ -8,6 +8,9 @@ import {
   ChevronLeft, ChevronRight, X, ChevronDown
 } from 'lucide-react';
 
+// Projects without a demo or public repo use "#" as a placeholder; no button for those.
+const hasUrl = (url) => /^https?:\/\//.test(url ?? '');
+
 // ─── Image Gallery Strip ──────────────────────────────────────────────────────
 function GalleryStrip({ images, title }) {
   const [lightbox, setLightbox] = useState(null);
@@ -258,7 +261,9 @@ function FeatureAccordion({ features, projectImage }) {
                 <div className="flex justify-between items-start gap-2 mb-2">
                   <h3 className="font-bold text-base md:text-lg leading-snug">{feature.title}</h3>
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-sm text-gray-400 whitespace-nowrap">{feature.duration}</span>
+                    {feature.duration && (
+                      <span className="text-sm text-gray-400 whitespace-nowrap">{feature.duration}</span>
+                    )}
                     <ChevronDown
                       size={18}
                       className={`text-gray-400 transition-transform duration-300
@@ -386,22 +391,26 @@ export default function ProjectPage() {
           </div>
 
           <div className="flex flex-wrap gap-4 pt-2">
-            <a
-              href={links.demo}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 bg-white text-black px-6 md:px-8 py-2 md:py-3 rounded font-bold hover:bg-white/90 transition"
-            >
-              <Play fill="black" size={22} /> Live Demo
-            </a>
-            <a
-              href={links.code}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 bg-gray-500/40 text-white px-6 md:px-8 py-2 md:py-3 rounded font-bold hover:bg-gray-500/30 transition backdrop-blur-sm"
-            >
-              <Github size={22} /> Source Code
-            </a>
+            {hasUrl(links.demo) && (
+              <a
+                href={links.demo}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 bg-white text-black px-6 md:px-8 py-2 md:py-3 rounded font-bold hover:bg-white/90 transition"
+              >
+                <Play fill="black" size={22} /> Live Demo
+              </a>
+            )}
+            {hasUrl(links.code) && (
+              <a
+                href={links.code}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 bg-gray-500/40 text-white px-6 md:px-8 py-2 md:py-3 rounded font-bold hover:bg-gray-500/30 transition backdrop-blur-sm"
+              >
+                <Github size={22} /> Source Code
+              </a>
+            )}
             <MyListButton projectId={project.id} size={34} />
             <button
               type="button"

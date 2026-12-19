@@ -813,7 +813,7 @@ const allProjects = {
     role: "Full Stack Developer",
     difficulty: "Intermediate",
     tags: ["CMS", "BaaS", "Content Creation"],
-    links: { demo: "#", code: "https://github.com/RecurringNoob/PDF-Editor" },
+    links: { demo: "#", code: "https://github.com/RecurringNoob/Blog-Website-React" },
     metrics: [
       { label: "Backend", value: "Appwrite BaaS" },
       { label: "Editor", value: "TinyMCE" },
@@ -1069,6 +1069,228 @@ const allProjects = {
       },
     ],
   },
+
+  // ── Added from the backend profile (facts: READMEs; years: first commits) ──────
+
+  "citedesk": {
+    id: "citedesk",
+    title: "CiteDesk — Support-Ticket Triage Agent",
+    description:
+      "A Python command-line agent that triages support tickets from a CSV and answers only from a local document corpus, citing its sources and escalating to a human instead of guessing. Each ticket is screened for prompt injection, matched against help-center Markdown with hybrid FAISS + BM25 search, then either answered with citations or escalated with a structured handoff. The replied-versus-escalated decision is an ordered table of 8 plain-Python rules, not the model, and PII is replaced with tokens before any model call.",
+    category: "Agentic AI & RAG",
+    image: "/images/projects/citedesk.svg",
+    technologies: [
+      "Python", "Gemini API", "FAISS", "BM25", "sentence-transformers",
+      "Presidio", "spaCy", "JSON Schema", "asyncio", "pytest", "GitHub Actions",
+    ],
+    match: "98% Match",
+    year: "2026",
+    rating: "Open Source",
+    role: "Software Engineer",
+    difficulty: "Expert",
+    tags: ["RAG", "Agents", "Guardrails", "PII Redaction", "Hybrid Search"],
+    links: { demo: "#", code: "https://github.com/RecurringNoob/CiteDesk" },
+    metrics: [
+      { label: "Tests", value: "277 passing, offline" },
+      { label: "Routing", value: "8 ordered rules" },
+      { label: "Corpus", value: "790 Markdown files" },
+      { label: "Retrieval", value: "FAISS + BM25, RRF" },
+      { label: "Accuracy", value: "Not yet measured" },
+    ],
+    features: [
+      {
+        title: "Rule-Based Routing",
+        desc: "Replied versus escalated is decided by 8 ordered rule functions (critical risk, low confidence, no grounding, unknown company, PII on a high-risk ticket and more). The first match wins and its rule id is written to the per-ticket trace.",
+      },
+      {
+        title: "PII Vault",
+        desc: "Emails, phones, SSNs, card numbers and IBANs are replaced with numbered tokens before any model call, and real values are restored only inside validated tool parameters. Names and postal addresses are not detected.",
+      },
+      {
+        title: "Tool Gate",
+        desc: "Every proposed action (refunds, account locks, identity checks) is validated against a JSON Schema and emitted as a record, never executed. Refunds and subscription changes are held unless a trusted caller has verified identity, which ticket text cannot set.",
+      },
+      {
+        title: "Hybrid Retrieval",
+        desc: "FAISS dense search and BM25 are fused with Reciprocal Rank Fusion after filtering by company. Conflicting documents are ranked by freshness measured against the newest document in the index, so results are reproducible.",
+      },
+      {
+        title: "Safety First and Provenance Gating",
+        desc: "A noise gate and a fail-closed LLM threat classifier send injection and social-engineering attempts to a security handoff. A document with no recorded source is not indexed unless allowlisted.",
+      },
+    ],
+  },
+
+  "ragcache": {
+    id: "ragcache",
+    title: "RAGCache — Context-aware Cache for RAG Pipelines",
+    description:
+      "A Python library that wraps a RAG pipeline's retriever and LLM callbacks with two cache layers. L1 maps the exact query to retrieved document IDs in Redis. L2 stores LLM responses in Redis, indexed by query embedding, and returns a cached answer only if a DecisionEngine accepts it after checking scope, intent, similarity, document overlap and document versions. It has no LLM SDK of its own. A team project; the repository is on a teammate's GitHub account.",
+    category: "RAG Infrastructure",
+    image: "/images/projects/ragcache.svg",
+    technologies: [
+      "Python", "Redis", "FAISS", "sentence-transformers", "Pydantic", "Prometheus",
+      "Grafana", "Docker Compose", "GitHub Actions", "k6", "FastAPI", "pytest",
+    ],
+    match: "97% Match",
+    year: "2026",
+    rating: "Team Project",
+    role: "Team Member",
+    difficulty: "Advanced",
+    tags: ["Caching", "RAG", "Redis", "Semantic Search", "Observability"],
+    links: { demo: "#", code: "https://github.com/Utk-858/Context-aware-cache" },
+    metrics: [
+      { label: "Cache lifetimes", value: "L1 24 h, L2 14 days" },
+      { label: "Default thresholds", value: "0.85 similarity and overlap" },
+      { label: "Default store", value: "In-memory (FAISS opt-in)" },
+      { label: "Benchmark", value: "15.0 s to 6.5 s (simulated)" },
+      { label: "Tests", value: "3 test files" },
+    ],
+    features: [
+      {
+        title: "Two-Tier Cache",
+        desc: "L1 is an exact-match Redis cache from a SHA-256 of the query to document IDs. L2 is a semantic cache with responses in Redis and query embeddings in a vector store. One run(query, retriever, llm) call handles lookup, fallback and write-back.",
+      },
+      {
+        title: "DecisionEngine",
+        desc: "A semantic candidate is accepted only if it passes scope/tenant validation, intent match, similarity, document overlap and a document-version drift check, in that order. Overlap is a position-weighted score with harmonic rank weights and a shift penalty, not Jaccard.",
+      },
+      {
+        title: "Stampede Protection",
+        desc: "The first request to miss takes a Redis lock and runs the retriever or LLM while concurrent requests poll the cache every 100 ms for up to 10 s. A 5-thread test asserts a single retriever call and a single LLM call.",
+      },
+      {
+        title: "Tenant Separation and Metrics",
+        desc: "Redis keys carry a tenant prefix and cached entries carry a scope (global, tenant or user) checked against the caller. Prometheus counters and histograms record hits, misses, latencies and rejection reasons.",
+      },
+    ],
+  },
+
+  "tooldag": {
+    id: "tooldag",
+    title: "ToolDAG — API Tool Dependency Graph",
+    description:
+      "Reads one or more OpenAPI 3 specs, treats each operation as a tool, and works out which tools must run before others by matching required identifier-like inputs (such as calendarId) to fields that other tools return. It writes an edge list, a standalone searchable HTML graph, and a plan command that lists the prerequisite calls for a target tool. An optional Gemini step can confirm, reject or add edges; the core pipeline needs no accounts or API keys.",
+    category: "Developer Tools",
+    image: "/images/projects/tooldag.svg",
+    technologies: ["TypeScript", "Node.js", "Gemini API", "Zod", "YAML", "vis-network", "Bun"],
+    match: "96% Match",
+    year: "2026",
+    rating: "Open Source",
+    role: "Solo (hiring challenge)",
+    difficulty: "Advanced",
+    tags: ["OpenAPI", "Dependency Graph", "Developer Tooling", "Schema Matching"],
+    links: { demo: "#", code: "https://github.com/RecurringNoob/ToolDAG" },
+    metrics: [
+      { label: "Tests", value: "131 passing (Bun)" },
+      { label: "GitHub + Calendar specs", value: "1,325 operations, 1,205 edges" },
+      { label: "Longest chain", value: "6 prerequisite calls" },
+      { label: "Edge accuracy", value: "Not yet measured" },
+    ],
+    features: [
+      {
+        title: "Schema Matching Without a Model",
+        desc: "Matches each required identifier-like input to tools whose responses could supply it by comparing field names and using the tool's own name to decide which resource it operates on. It skips destructive tools and ranks producers you could actually call first.",
+      },
+      {
+        title: "Edge Validation",
+        desc: "Every edge, from schema matching or from the model, is checked against the real tool list. Edges naming unknown tools or parameters, self-edges and duplicates are dropped and logged with a reason.",
+      },
+      {
+        title: "True DAG",
+        desc: "Cycles are broken by removing the weakest edge in each one (model-only edges first, then update or upload producers before read ones) rather than whichever edge a depth-first walk reaches last.",
+      },
+      {
+        title: "OpenAPI 3 Reader and Evaluation Tooling",
+        desc: "Resolves local $ref and allOf, merges oneOf and anyOf, and rejects Swagger 2.0 with a clear message. An eval command draws a seeded sample for hand labelling and reports precision and recall with Wilson intervals; the sheets are drawn but not labelled yet.",
+      },
+    ],
+  },
+
+  "scrapeline": {
+    id: "scrapeline",
+    title: "scrapeline — Reusable Web Scraping Toolkit",
+    description:
+      "A Python command-line tool and library that collects web pages into a local SQLite database and exports them to CSV, JSONL, JSON or Parquet. A YAML job file lists sources (RSS/Atom feeds, sitemaps, paginated listing pages or URL lists) and one extractor. URLs are queued in SQLite and fetched by a thread pool through an HTTP client that checks robots.txt, honours Crawl-delay, rate-limits per host and retries failures. It has no web server, JavaScript rendering or login support.",
+    category: "Data Engineering",
+    image: "/images/projects/scrapeline.svg",
+    technologies: [
+      "Python", "requests", "feedparser", "BeautifulSoup", "lxml", "PyYAML",
+      "trafilatura", "SQLite", "pytest", "ruff", "GitHub Actions",
+    ],
+    match: "95% Match",
+    year: "2026",
+    rating: "Open Source",
+    difficulty: "Intermediate",
+    tags: ["Web Scraping", "CLI", "Plugins", "SQLite", "Polite Crawling"],
+    links: { demo: "#", code: "https://github.com/RecurringNoob/scraper" },
+    metrics: [
+      { label: "Tests", value: "33 passing (fake HTTP site)" },
+      { label: "Workers", value: "8 threads by default" },
+      { label: "Per-host delay", value: "1.0 s, doubled on 429/503" },
+      { label: "Response cap", value: "10 MB" },
+      { label: "Export", value: "CSV, JSONL, JSON, Parquet" },
+    ],
+    features: [
+      {
+        title: "Plugins and Job Files",
+        desc: "Sources and extractors are plugins registered by name and chosen from a YAML job file. Built-in sources are rss, sitemap, listing and urls; built-in extractors are article, css and jsonld.",
+      },
+      {
+        title: "Resumable SQLite Queue",
+        desc: "Every URL is a row with a status, so discovery and fetching are separate steps, an interrupted run resumes from the queue, and retryable errors are retried on later runs. URLs are normalised so the same page is not fetched twice.",
+      },
+      {
+        title: "Polite HTTP Client",
+        desc: "Checks robots.txt before each request, honours Crawl-delay, enforces a per-host delay shared across threads and follows redirects itself so every hop gets its own robots check and rate-limit slot.",
+      },
+      {
+        title: "Safe Interruption and Dedupe",
+        desc: "Ctrl-C wakes sleeping workers and saves results already finished. Feed validators are saved only after a feed is fully consumed, and an optional content hash skips pages whose text is already stored.",
+      },
+    ],
+  },
+
+  "indivision": {
+    id: "indivision",
+    title: "Indivision — Roadside Encroachment Violation Dataset",
+    description:
+      "A COCO-format image dataset for detecting roadside encroachments in Indian cities: street vendors, shop extensions, parked vehicles and obstacles. The repository holds 1,011 image files taken from public YouTube videos, COCO annotations for four classes, metadata, annotation-guideline, data-collection and limitations documents, and train, validation and test folders. It is a data repository with no training or inference code.",
+    category: "Computer Vision & Datasets",
+    image: "/images/projects/indivision.svg",
+    technologies: ["COCO (JSON)", "Git LFS", "Markdown"],
+    match: "94% Match",
+    year: "2026",
+    rating: "Dataset",
+    role: "Co-author",
+    difficulty: "Intermediate",
+    tags: ["Dataset", "Computer Vision", "COCO", "Annotation"],
+    links: {
+      demo: "#",
+      code: "https://github.com/RecurringNoob/Indivision-Roadside-Encroachments-Violation",
+    },
+    metrics: [
+      { label: "Images", value: "1,011" },
+      { label: "Classes", value: "4" },
+      { label: "Source", value: "Public YouTube videos" },
+      { label: "Splits", value: "Train / validation / test" },
+    ],
+    features: [
+      {
+        title: "COCO Annotations",
+        desc: "Annotations are COCO-format JSON for four classes: Others, Vehicles, Shop Extension and Temporary Vendors.",
+      },
+      {
+        title: "Documented Limits",
+        desc: "Annotation guidelines, a data-collection note and a limitations note ship with the data. The limitations note warns that frames from the same video look very similar.",
+      },
+      {
+        title: "Mixed Capture Methods",
+        desc: "299 numbered frames and 712 browser screenshots, of which 511 carry the YouTube video title in the filename (8 distinct titles).",
+      },
+    ],
+  },
+
 };
 
 // ─── INTERNAL HELPER ──────────────────────────────────────────────────────────
@@ -1180,7 +1402,7 @@ export const profiles = {
       },
       {
         title: "Utilities & Apps",
-        projects: get("pdf-editor", "travel-billing", "blog-platform", "college-mgmt"),
+        projects: get("pdf-editor", "travel-billing", "blog-platform", "college-mgmt", "scrapeline"),
       },
     ],
   },
@@ -1208,15 +1430,15 @@ export const profiles = {
       },
       {
         title: "Agentic AI & Orchestration",
-        projects: get("ai-productivity-agent", "nextflow"),
+        projects: get("ai-productivity-agent", "nextflow", "citedesk", "tooldag"),
       },
       {
         title: "Computer Vision & Image Processing",
-        projects: get("object-detection", "dipkit"),
+        projects: get("object-detection", "dipkit", "indivision"),
       },
       {
         title: "RAG Systems & IoT",
-        projects: get("fluxlink", "predictive-maintenance"),
+        projects: get("fluxlink", "predictive-maintenance", "ragcache"),
       },
     ],
   },

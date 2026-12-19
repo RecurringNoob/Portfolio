@@ -8,10 +8,26 @@ function socialMeta(siteUrl) {
   return {
     name: 'social-meta',
     transformIndexHtml() {
-      if (!siteUrl) return []
+      // Structured data: helps search engines show the right name, role and profile links.
+      const person = {
+        '@context': 'https://schema.org',
+        '@type': 'Person',
+        name: 'Tanmay Khandelwal',
+        jobTitle: 'Full Stack Developer & AI/ML Engineer',
+        sameAs: ['https://github.com/RecurringNoob'],
+        ...(siteUrl ? { url: siteUrl.replace(/\/+$/, '') + '/' } : {}),
+      }
+      const jsonLd = {
+        tag: 'script',
+        attrs: { type: 'application/ld+json' },
+        children: JSON.stringify(person),
+        injectTo: 'head',
+      }
+      if (!siteUrl) return [jsonLd]
       const base = siteUrl.replace(/\/+$/, '')
       const meta = (attrs) => ({ tag: 'meta', attrs, injectTo: 'head' })
       return [
+        jsonLd,
         meta({ property: 'og:url', content: `${base}/` }),
         meta({ property: 'og:image', content: `${base}/og-image.png` }),
         meta({ property: 'og:image:width', content: '1200' }),
