@@ -11,6 +11,27 @@ export const Terminal = ({ onClose }) => {
   ]);
   const terminalRef = useRef(null);
   const inputRef = useRef(null);
+  const [cmdHistory, setCmdHistory] = useState([]); // newest first, for the arrow keys
+  const [historyIdx, setHistoryIdx] = useState(-1);
+
+  // Modal behaviour: the page behind doesn't scroll, Esc closes from anywhere inside, and focus goes
+  // back to whatever opened the terminal (the navbar icon, or the menu item on a phone).
+  // (onClose is kept in a ref: the parent passes a new function every render, and this effect must
+  // only run on open/close, not whenever the parent re-renders.)
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
+  useEffect(() => {
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, []);
   const [customScripts] = useState({
     random: {
       description: 'Show a random project from all profiles',
@@ -191,7 +212,7 @@ export const Terminal = ({ onClose }) => {
 
     project: (args) => {
       const id = args[0];
-      if (!id) return ['Usage: project <id>', 'Example: project p-work-1'];
+      if (!id) return ['Usage: project <id>', 'Example: project citedesk'];
 
       let foundProject = null;
       let sectionTitle = '';
@@ -248,46 +269,50 @@ export const Terminal = ({ onClose }) => {
     },
 
     work: () => {
-      const output = ['=== Work Experience (All Profiles) ===', ''];
+      const output = ['=== Work Experience ===', ''];
+      const seen = new Set(); // the same role sits in several profiles: list it once
 
       Object.values(allProfiles).forEach((profile) => {
         const workSection = profile.sections.find(
           (s) => s.title.toLowerCase().includes('work') || s.title.toLowerCase().includes('experience')
         );
+        const fresh = (workSection?.projects ?? []).filter((p) => !seen.has(p.id));
+        if (!fresh.length) return;
 
-        if (workSection) {
-          output.push(`--- ${profile.name} ---`);
-          workSection.projects.forEach((project, i) => {
-            output.push(
-              `${i + 1}. ${project.title}`,
-              `   ${project.year} | ${project.duration}`,
-              `   ${project.description.substring(0, 100)}...`,
-              ''
-            );
-          });
-        }
+        output.push(`--- ${profile.name} ---`);
+        fresh.forEach((project, i) => {
+          seen.add(project.id);
+          output.push(
+            `${i + 1}. ${project.title}`,
+            `   ${project.year} | ${project.duration}`,
+            `   ${project.description.substring(0, 100)}...`,
+            ''
+          );
+        });
       });
 
       return output;
     },
 
     education: () => {
-      const output = ['=== Education (All Profiles) ===', ''];
+      const output = ['=== Education ===', ''];
+      const seen = new Set();
 
       Object.values(allProfiles).forEach((profile) => {
         const eduSection = profile.sections.find((s) => s.title.toLowerCase().includes('education'));
+        const fresh = (eduSection?.projects ?? []).filter((p) => !seen.has(p.id));
+        if (!fresh.length) return;
 
-        if (eduSection) {
-          output.push(`--- ${profile.name} ---`);
-          eduSection.projects.forEach((project, i) => {
-            output.push(
-              `${i + 1}. ${project.title}`,
-              `   ${project.year} | ${project.rating}`,
-              `   ${project.description.substring(0, 100)}...`,
-              ''
-            );
-          });
-        }
+        output.push(`--- ${profile.name} ---`);
+        fresh.forEach((project, i) => {
+          seen.add(project.id);
+          output.push(
+            `${i + 1}. ${project.title}`,
+            `   ${project.year} | ${project.rating}`,
+            `   ${project.description.substring(0, 100)}...`,
+            ''
+          );
+        });
       });
 
       return output;
@@ -384,7 +409,7 @@ export const Terminal = ({ onClose }) => {
 
     stats: () => {
       const stats = {
-        totalProjects: 0,
+        projectIds: new Set(), // unique: a project shown under several profiles counts once
         totalTechnologies: new Set(),
         totalSections: 0,
         categories: new Set(),
@@ -394,10 +419,10 @@ export const Terminal = ({ onClose }) => {
       Object.values(allProfiles).forEach((profile) => {
         stats.totalSections += profile.sections.length;
         profile.sections.forEach((section) => {
-          stats.totalProjects += section.projects.length;
           section.projects.forEach((project) => {
             project.technologies.forEach((tech) => stats.totalTechnologies.add(tech));
             stats.categories.add(project.category);
+            stats.projectIds.add(project.id);
           });
         });
       });
@@ -407,7 +432,7 @@ export const Terminal = ({ onClose }) => {
         '',
         `Total Profiles: ${stats.profiles}`,
         `Total Sections: ${stats.totalSections}`,
-        `Total Projects: ${stats.totalProjects}`,
+        `Total Projects: ${stats.projectIds.size}`,
         `Technologies: ${stats.totalTechnologies.size}`,
         `Categories: ${stats.categories.size}`,
         '',
@@ -479,10 +504,20 @@ export const Terminal = ({ onClose }) => {
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter') {
+      const typed = input.trim();
+      if (typed) setCmdHistory((h) => [typed, ...h]);
+      setHistoryIdx(-1);
       handleCommand(input);
       setInput('');
-    } else if (e.key === 'Escape') {
-      onClose();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = Math.min(historyIdx + 1, cmdHistory.length - 1);
+      if (next >= 0) { setHistoryIdx(next); setInput(cmdHistory[next]); }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.max(historyIdx - 1, -1);
+      setHistoryIdx(next);
+      setInput(next === -1 ? '' : cmdHistory[next]);
     }
   };
 
@@ -497,10 +532,11 @@ export const Terminal = ({ onClose }) => {
   }, []);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Terminal" className="fixed inset-0 bg-black/95 z-50 flex flex-col p-6 font-mono selection:bg-green-500 selection:text-black">
+    <div role="dialog" aria-modal="true" aria-label="Terminal" className="fixed inset-0 bg-black/[0.98] z-[250] flex flex-col p-4 md:p-6 font-mono selection:bg-green-500 selection:text-black">
       <button
+        type="button"
         onClick={onClose}
-        className="absolute top-4 right-6 text-gray-500 hover:text-red-500 transition-colors text-xs uppercase tracking-widest"
+        className="absolute top-2 right-3 md:top-4 md:right-6 px-3 py-2 rounded text-gray-400 hover:text-red-400 transition-colors text-xs uppercase tracking-widest whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         [ Close Shell ]
       </button>
@@ -528,7 +564,7 @@ export const Terminal = ({ onClose }) => {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="flex-1 bg-transparent text-gray-200 outline-none caret-green-500 placeholder-gray-600"
+            className="flex-1 min-w-0 bg-transparent text-base text-gray-200 outline-none caret-green-500 placeholder-gray-500"
             placeholder="Type a command..."
             autoComplete="off"
             spellCheck="false"
@@ -536,7 +572,7 @@ export const Terminal = ({ onClose }) => {
         </div>
       </div>
 
-      <div className="text-gray-700 text-xs mt-2 text-center">
+      <div className="text-gray-500 text-xs mt-2 text-center">
         Terminal v2.0 | All Profiles | Safe Script Execution
       </div>
     </div>

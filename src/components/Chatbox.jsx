@@ -74,6 +74,12 @@ export default function Chatbot({ defaultOpen = false, theme = 'netflix', initia
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
 
+  // The input is disabled while the assistant answers, which drops focus. Hand it back when the
+  // reply lands, unless the visitor has already moved on to something else.
+  useEffect(() => {
+    if (isOpen && canType && !job && document.activeElement === document.body) inputRef.current?.focus();
+  }, [isOpen, canType, job]);
+
   // A button elsewhere on the page can reopen the chat, optionally with a question typed in.
   useEffect(() => onOpenChat(({ draft }) => {
     setIsOpen(true);
@@ -138,7 +144,7 @@ export default function Chatbot({ defaultOpen = false, theme = 'netflix', initia
         <div
           role="dialog"
           aria-label="Portfolio assistant"
-          className={`fixed bottom-6 right-6 ${t.panelLayer} w-[calc(100vw-2rem)] sm:w-[380px] h-[540px] max-h-[calc(100vh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700`}
+          className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 ${t.panelLayer} w-[calc(100vw-2rem)] sm:w-[380px] h-[540px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col rounded-2xl overflow-hidden shadow-2xl border border-gray-700`}
         >
           {/* Header */}
           <div className="bg-[#141414] px-4 py-3 flex items-center gap-3 flex-shrink-0">
@@ -272,7 +278,7 @@ export default function Chatbot({ defaultOpen = false, theme = 'netflix', initia
                 onPaste={handlePaste}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                 placeholder={placeholder}
-                className="flex-1 bg-transparent text-sm text-white placeholder-gray-500 outline-none"
+                className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-gray-500 outline-none"
                 disabled={!canType}
               />
               <button

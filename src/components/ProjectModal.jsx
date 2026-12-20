@@ -1,19 +1,45 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Play, ThumbsUp } from 'lucide-react';
+import { X, Play, Share2, Check } from 'lucide-react';
 import MyListButton from './MyListButton.jsx';
 
 export default function ProjectModal({ project, onClose }) {
   const navigate = useNavigate();
 
-  // Escape closes the dialog
+  const isOpen = Boolean(project);
+  const onCloseRef = useRef(onClose);
+  const closeBtnRef = useRef(null);
+  useEffect(() => { onCloseRef.current = onClose; });
+
+  // Escape closes; the page behind doesn't scroll; focus returns to the poster that opened it
   useEffect(() => {
-    if (!project) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    if (!isOpen) return undefined;
+    const opener = document.activeElement; // read before focus moves into the dialog
+    closeBtnRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [project, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [isOpen]);
+
+  // Copy this project's link (same control as on the project page; the old "Like" button did nothing)
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/project/${project.id}`);
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2500);
+    } catch { /* clipboard blocked: the "View Project" page has the link in its address bar */ }
+  };
 
   const handlePlay = () => {
     navigate(`/project/${project.id}`);
@@ -50,12 +76,12 @@ export default function ProjectModal({ project, onClose }) {
               {/* Close button */}
               <button
                 type="button"
-                autoFocus
+                ref={closeBtnRef}
                 onClick={onClose}
                 className="absolute top-3 right-3 z-10 bg-black/60 hover:bg-black/80 rounded-full p-1.5 text-gray-400 hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Close"
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
 
               {/* Hero image */}
@@ -63,7 +89,7 @@ export default function ProjectModal({ project, onClose }) {
                 {project.image ? (
                   <img
                     src={project.image}
-                    alt={project.title}
+                    alt=""
                     width={512}
                     height={288}
                     decoding="async"
@@ -82,6 +108,7 @@ export default function ProjectModal({ project, onClose }) {
                 <div className="flex items-center gap-3 mb-4">
                   {/* Play */}
                   <motion.button
+                    type="button"
                     onClick={handlePlay}
                     whileHover={{ scale: 1.04 }}
                     whileTap={{ scale: 0.97 }}
@@ -94,16 +121,19 @@ export default function ProjectModal({ project, onClose }) {
                   {/* MyListButton */}
                   <MyListButton projectId={project.id} size={22} />
 
-                  {/* ThumbsUp — cosmetic */}
+                  {/* Copy link */}
                   <motion.button
+                    type="button"
+                    onClick={handleShare}
                     whileHover={{ scale: 1.15 }}
                     whileTap={{ scale: 0.9 }}
-                    className="rounded-full border-2 border-gray-400 text-gray-300 hover:border-white hover:text-white p-1 transition-colors"
-                    aria-label="Like"
-                    title="Like"
+                    className="rounded-full border-2 border-gray-400 text-gray-300 hover:border-white hover:text-white p-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    aria-label="Copy link to this project"
+                    title={copied ? 'Link copied' : 'Copy link'}
                   >
-                    <ThumbsUp size={14} />
+                    {copied ? <Check size={14} className="text-emerald-400" aria-hidden="true" /> : <Share2 size={14} aria-hidden="true" />}
                   </motion.button>
+                  <span role="status" className="sr-only">{copied ? 'Link copied to the clipboard' : ''}</span>
                 </div>
 
                 {/* Meta row */}

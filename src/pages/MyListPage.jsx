@@ -28,7 +28,7 @@ export default function MyListPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
-  const { list, remove } = useMyList();
+  const { list, add, remove } = useMyList();
 
   const isShared = pathname === '/list';
   useDocumentTitle(isShared ? 'Shared list' : 'My List');
@@ -39,6 +39,24 @@ export default function MyListPage() {
     () => resolveProjects(idsKey ? idsKey.split(',') : []),
     [idsKey]
   );
+
+  // ── Remove, with a few seconds to undo (it used to be instant and permanent) ──
+  const [undo, setUndo] = useState(null); // { id, title, at }
+  const undoTimer = useRef(null);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
+
+  const handleRemove = (project) => {
+    setUndo({ id: project.id, title: project.title, at: list.indexOf(project.id) });
+    remove(project.id);
+    clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndo(null), 6000);
+  };
+  const handleUndo = () => {
+    if (!undo) return;
+    add(undo.id, undo.at);
+    clearTimeout(undoTimer.current);
+    setUndo(null);
+  };
 
   // ── Share my list ────────────────────────────────────────────────────
   const [copied, setCopied] = useState(false);
@@ -149,7 +167,7 @@ export default function MyListPage() {
                 <>
                   <p className="text-gray-400 text-lg font-semibold">Your list is empty</p>
                   <p className="text-gray-500 text-sm mt-2 max-w-xs">
-                    Hit the <Plus size={12} className="inline" aria-hidden="true" /> button on any project card to save it here.
+                    Open a project and tap the <Plus size={12} className="inline" aria-hidden="true" /> button to save it here.
                   </p>
                   <button
                     type="button"
@@ -196,7 +214,7 @@ export default function MyListPage() {
                       )}
                     </div>
                     <div className="p-3">
-                      <p className="text-sm font-semibold text-white truncate">{project.title}</p>
+                      <p className="text-sm font-semibold text-white line-clamp-2" title={project.title}>{project.title}</p>
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-[11px] text-gray-500">{project.year}</span>
                         {project.category && (
@@ -212,7 +230,7 @@ export default function MyListPage() {
                   {!isShared && (
                     <motion.button
                       type="button"
-                      onClick={() => remove(project.id)}
+                      onClick={() => handleRemove(project)}
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.9 }}
                       aria-label={`Remove ${project.title} from My List`}
@@ -227,6 +245,22 @@ export default function MyListPage() {
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+
+      {/* Undo bar */}
+      <div role="status" aria-live="polite" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 w-full max-w-md pointer-events-none">
+        {undo && (
+          <div className="pointer-events-auto flex items-center justify-between gap-4 bg-[#2a2a2a] border border-white/15 rounded-lg shadow-2xl px-4 py-3 text-sm">
+            <span className="text-gray-200 truncate">Removed “{undo.title}”</span>
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="shrink-0 font-bold text-white underline underline-offset-4 hover:text-emerald-400 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              Undo
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

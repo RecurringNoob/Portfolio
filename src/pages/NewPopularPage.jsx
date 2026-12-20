@@ -42,17 +42,18 @@ export default function NewPopularPage() {
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="px-4 md:px-12 pt-8 pb-6 border-b border-white/5">
         <button
+          type="button"
           onClick={() => navigate('/browse')}
           className="flex items-center gap-2 text-gray-400 hover:text-white transition text-sm mb-6"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={18} aria-hidden="true" />
           Back to Browse
         </button>
         <div className="flex items-center gap-3">
-          <TrendingUp size={28} className="text-[#E50914]" />
+          <TrendingUp size={28} className="text-[#E50914]" aria-hidden="true" />
           <div>
             <h1 className="text-2xl font-black tracking-tight">New &amp; Popular</h1>
-            <p className="text-gray-400 text-sm mt-0.5">Latest projects and highest-rated work</p>
+            <p className="text-gray-400 text-sm mt-0.5">Newest projects first, then by match score</p>
           </div>
         </div>
       </div>
@@ -105,10 +106,10 @@ export default function NewPopularPage() {
                   <div className="absolute bottom-0 left-0 right-0 p-4">
                     {i === 0 && (
                       <span className="inline-flex items-center gap-1 text-[10px] bg-[#E50914] text-white rounded px-1.5 py-0.5 mb-2 font-bold uppercase tracking-wide">
-                        <Zap size={9} fill="white" /> Top Rated
+                        <Zap size={9} fill="white" /> Latest
                       </span>
                     )}
-                    <h3 className="text-white font-bold text-base truncate">{project.title}</h3>
+                    <h3 className="text-white font-bold text-base line-clamp-2">{project.title}</h3>
                     <div className="flex items-center gap-2 mt-1">
                       {project.match && <span className="text-emerald-400 text-xs font-semibold">{project.match}</span>}
                       <span className="text-gray-400 text-xs">{project.year}</span>
@@ -141,7 +142,7 @@ export default function NewPopularPage() {
                   className="flex items-center gap-5 p-3 rounded-lg hover:bg-white/5 group transition-all border border-transparent hover:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {/* Rank */}
-                  <span className="text-2xl font-black text-gray-700 w-8 text-center shrink-0 group-hover:text-gray-500 transition">
+                  <span aria-hidden="true" className="text-2xl font-black text-gray-600 w-8 text-center shrink-0 group-hover:text-gray-400 transition">
                     {i + 4}
                   </span>
 

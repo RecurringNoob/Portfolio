@@ -26,7 +26,7 @@ const S = {
   },
   /* Vignette */
   vignette: {
-    position: "absolute", inset: 0, zIndex: 19, pointerEvents: "none",
+    position: "absolute", inset: 0, zIndex: 1, pointerEvents: "none",
     background:
       "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.72) 100%)",
   },
@@ -53,12 +53,12 @@ const S = {
   dotG:  { background: "#3fb950", boxShadow: "0 0 7px rgba(63,185,80,0.5)" },
   titleText: {
     fontSize: 10, letterSpacing: "0.3em",
-    color: "rgba(229,9,20,0.8)", textTransform: "uppercase", fontWeight: 500,
+    color: "#ff6b74", textTransform: "uppercase", fontWeight: 500,
   },
   closeBtn: {
-    background: "none", border: "1px solid rgba(229,9,20,0.3)",
-    color: "rgba(229,9,20,0.7)", fontFamily: "inherit", fontSize: 9,
-    letterSpacing: "0.2em", padding: "4px 12px", borderRadius: 3,
+    background: "none", border: "1px solid rgba(255,107,116,0.5)",
+    color: "#ff6b74", fontFamily: "inherit", fontSize: 10, whiteSpace: "nowrap", flexShrink: 0,
+    letterSpacing: "0.2em", padding: "6px 12px", borderRadius: 3,
     cursor: "pointer", textTransform: "uppercase", transition: "all 0.2s",
   },
   /* Scrollable body */
@@ -70,15 +70,15 @@ const S = {
   /* ASCII banner */
   ascii: {
     color: "rgba(229,9,20,0.65)", fontSize: 11, lineHeight: 1.3,
-    marginBottom: 12, display: "block", whiteSpace: "pre",
+    marginBottom: 12, whiteSpace: "pre",
     userSelect: "none",
   },
   /* History lines */
-  lineBase: { fontSize: 13, lineHeight: 1.75, display: "block" },
+  lineBase: { fontSize: 13, lineHeight: 1.75, display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
   lineInput:  { color: "#46d369" },
   lineOutput: { color: "rgba(200,200,215,0.9)" },
-  lineError:  { color: "#E50914" },
-  lineSystem: { color: "rgba(229,9,20,0.55)", fontStyle: "italic" },
+  lineError:  { color: "#ff6b74" },
+  lineSystem: { color: "#ff8d94", fontStyle: "italic" },
   /* Prompt row */
   promptRow: {
     display: "flex", alignItems: "center",
@@ -106,8 +106,8 @@ const S = {
     flexShrink: 0, position: "relative", zIndex: 5,
   },
   statusTxt: {
-    fontSize: 9, letterSpacing: "0.18em", textTransform: "uppercase",
-    color: "rgba(150,150,165,0.45)",
+    fontSize: 10, letterSpacing: "0.18em", textTransform: "uppercase",
+    color: "rgba(175,175,190,0.8)",
   },
   statusDot: {
     width: 5, height: 5, borderRadius: "50%",
@@ -130,6 +130,10 @@ const KEYFRAMES = `
   from { opacity:0; transform:scale(0.97) translateY(14px); filter:brightness(0.2); }
   to   { opacity:1; transform:scale(1)    translateY(0);     filter:brightness(1); }
 }
+.term-ascii { display:block; }
+.term-prompt-input::placeholder { color:rgba(200,200,215,0.65); }
+@media (max-width:560px) { .term-ascii { display:none; } }              /* 72 columns of block art can't fit a phone */
+@media (pointer:coarse) { .term-prompt-input { font-size:16px !important; } } /* <16px makes iOS zoom on focus */
 @keyframes redLinePulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
 @keyframes promptGlow   {
   0%,100%{ text-shadow: 0 0 8px rgba(229,9,20,0.8); }
@@ -162,7 +166,7 @@ function injectStyles() {
 /* ══════════════════════════════════════════════
    Main Terminal Component
 ══════════════════════════════════════════════ */
-export const Terminal = ({ onClose }) => {
+export const Terminal = ({ onClose: onCloseProp }) => {
   const [input, setInput] = useState("");
   const [cmdHistory, setCmdHistory] = useState([]); // arrow-key command history
   const [historyIdx, setHistoryIdx] = useState(-1);
@@ -174,6 +178,12 @@ export const Terminal = ({ onClose }) => {
 
   const navigate = useNavigate();
   useDocumentTitle("Terminal");
+  // On the /terminal route nothing passes onClose, so Esc / [ ESC ] used to throw or do nothing:
+  // go back to where the visitor came from, or home for a direct visit.
+  const onClose = useCallback(() => {
+    if (onCloseProp) onCloseProp();
+    else navigate(window.history.state?.idx > 0 ? -1 : "/");
+  }, [onCloseProp, navigate]);
   const bodyRef  = useRef(null);
   const inputRef = useRef(null);
 
@@ -340,7 +350,7 @@ export const Terminal = ({ onClose }) => {
 
     project: (args) => {
       const id = args[0];
-      if (!id) return ["Usage: project <id>", "Example: project p-work-1"];
+      if (!id) return ["Usage: project <id>", "Example: project citedesk"];
       let found = null, sName = "", pName = "";
       Object.values(profiles).forEach((p) =>
         p.sections.forEach((s) => {
@@ -374,39 +384,43 @@ export const Terminal = ({ onClose }) => {
 
     work: () => {
       const out = ["Work Experience:", ""];
+      const seen = new Set(); // the same role sits in several profiles: list it once
       Object.values(profiles).forEach((p) => {
         const s = p.sections.find(
           (x) =>
             x.title.toLowerCase().includes("work") ||
             x.title.toLowerCase().includes("experience")
         );
-        if (s) {
-          out.push(`── ${p.name} ──`);
-          s.projects.forEach((pr) => {
-            out.push(`  • ${pr.title}`, `    ${pr.year} | ${pr.duration}`, "");
-          });
-        }
+        const fresh = (s?.projects ?? []).filter((pr) => !seen.has(pr.id));
+        if (!fresh.length) return;
+        out.push(`── ${p.name} ──`);
+        fresh.forEach((pr) => {
+          seen.add(pr.id);
+          out.push(`  • ${pr.title}`, `    ${pr.year} | ${pr.duration}`, "");
+        });
       });
       return out;
     },
 
     education: () => {
       const out = ["Education:", ""];
+      const seen = new Set();
       Object.values(profiles).forEach((p) => {
         const s = p.sections.find((x) =>
           x.title.toLowerCase().includes("education")
         );
-        if (s) {
-          out.push(`── ${p.name} ──`);
-          s.projects.forEach((pr) =>
-            out.push(
-              `  • ${pr.title}`,
-              `    ${pr.year} | ${pr.rating}`,
-              `    ${pr.description.substring(0, 100)}…`,
-              ""
-            )
+        const fresh = (s?.projects ?? []).filter((pr) => !seen.has(pr.id));
+        if (!fresh.length) return;
+        out.push(`── ${p.name} ──`);
+        fresh.forEach((pr) => {
+          seen.add(pr.id);
+          out.push(
+            `  • ${pr.title}`,
+            `    ${pr.year} | ${pr.rating}`,
+            `    ${pr.description.substring(0, 100)}…`,
+            ""
           );
-        }
+        });
       });
       return out;
     },
@@ -474,11 +488,11 @@ export const Terminal = ({ onClose }) => {
     },
 
     stats: () => {
-      const s = { projects: 0, techs: new Set(), cats: new Set() };
+      const s = { ids: new Set(), techs: new Set(), cats: new Set() }; // ids: a project in several profiles counts once
       Object.values(profiles).forEach((p) =>
         p.sections.forEach((sec) =>
           sec.projects.forEach((pr) => {
-            s.projects++;
+            s.ids.add(pr.id);
             pr.technologies.forEach((t) => s.techs.add(t));
             s.cats.add(pr.category);
           })
@@ -493,7 +507,7 @@ export const Terminal = ({ onClose }) => {
         "Portfolio Statistics:",
         "",
         `  Profiles     : ${Object.keys(profiles).length}`,
-        `  Projects     : ${s.projects}`,
+        `  Projects     : ${s.ids.size}`,
         `  Technologies : ${s.techs.size}`,
         `  Categories   : ${s.cats.size}`,
         "",
@@ -598,18 +612,21 @@ export const Terminal = ({ onClose }) => {
       <div style={S.titleBar}>
         <div style={S.brand}>
           <div style={S.dots}>
-            <div
-              style={{ ...S.dot, ...S.dotR }}
+            <button
+              type="button"
+              style={{ ...S.dot, ...S.dotR, border: "none", padding: 0 }}
               className="term-dot-hover"
               onClick={onClose}
               title="Close"
+              aria-label="Close terminal"
             />
-            <div style={{ ...S.dot, ...S.dotY }} className="term-dot-hover" />
-            <div style={{ ...S.dot, ...S.dotG }} className="term-dot-hover" />
+            <div aria-hidden="true" style={{ ...S.dot, ...S.dotY, cursor: "default" }} />
+            <div aria-hidden="true" style={{ ...S.dot, ...S.dotG, cursor: "default" }} />
           </div>
           <span style={S.titleText}>Portfolio Terminal — v2.0</span>
         </div>
         <button
+          type="button"
           style={S.closeBtn}
           className="term-close-hover"
           onClick={onClose}
@@ -629,7 +646,7 @@ export const Terminal = ({ onClose }) => {
         onClick={() => inputRef.current?.focus()}
       >
         {/* ASCII banner */}
-        <span style={S.ascii}>{ASCII}</span>
+        <span style={S.ascii} className="term-ascii" aria-hidden="true">{ASCII}</span>
 
         {history.map((line, i) => {
           if (line.type === "empty")
@@ -666,6 +683,7 @@ export const Terminal = ({ onClose }) => {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           style={S.promptInput}
+          className="term-prompt-input"
           placeholder="type a command…"
           autoComplete="off"
           spellCheck="false"

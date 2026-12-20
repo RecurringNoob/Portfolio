@@ -38,7 +38,13 @@ export function useMyList() {
     return () => _listeners.delete(setList);
   }, []);
 
-  const add    = (id) => { if (!_list.includes(id)) _save([..._list, id]); };
+  // `at` lets an undo put a project back where it was instead of at the end
+  const add    = (id, at) => {
+    if (_list.includes(id)) return;
+    const next = [..._list];
+    next.splice(at ?? next.length, 0, id);
+    _save(next);
+  };
   const remove = (id) => _save(_list.filter((x) => x !== id));
   const toggle = (id) => (_list.includes(id) ? remove(id) : add(id));
   const has    = (id) => list.includes(id);
