@@ -257,7 +257,7 @@ body {
 .hero-stats { display:flex; flex-wrap:wrap; gap:2.5rem; margin-top:5rem; padding-top:2rem; border-top:1px solid rgba(255,255,255,.08); opacity:0; animation:fade-up .8s ease forwards .6s; }
 .stat-value { font-family:var(--font-display); font-size:1.8rem; font-weight:900; letter-spacing:-.03em; }
 .stat-label { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.6); text-transform:uppercase; letter-spacing:.2em; margin-top:.3rem; }
-.scroll-hint { position:absolute; bottom:1.5rem; right:2.5rem; display:flex; flex-direction:column; align-items:center; gap:3px; opacity:.3; animation:bob 2s ease-in-out infinite; }
+.scroll-hint { position:absolute; bottom:1.5rem; right:2.5rem; display:flex; flex-direction:column; align-items:center; gap:3px; opacity:.6; animation:bob 2s ease-in-out infinite; }
 .scroll-hint span { font-family:var(--font-mono); font-size:.6rem; text-transform:uppercase; letter-spacing:.2em; }
 @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
 
@@ -383,7 +383,7 @@ body {
 /* FOOTER */
 .p-footer { padding:1.5rem var(--edge); border-top:1px solid rgba(255,255,255,.07); display:flex; flex-wrap:wrap; gap:1rem; align-items:center; justify-content:space-between; }
 .footer-copy { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.58); }
-.footer-sig { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.45); }
+.footer-sig { font-family:var(--font-mono); font-size:.65rem; color:rgba(255,255,255,.55); }
 
 /* ANIMATIONS */
 @keyframes fade-up { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }

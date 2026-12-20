@@ -16,7 +16,7 @@ export default function Billboard({ hero }) {
       />
       <div className="absolute inset-0 bg-linear-to-t from-[#141414] via-[#141414]/60 to-transparent" />
       <div className="absolute inset-0 bg-linear-to-r from-[#141414] via-transparent to-transparent" />
-      <div className="relative h-full flex flex-col justify-end pb-16 px-6 md:px-14">
+      <div className="relative h-full flex flex-col justify-end pb-16 px-4 md:px-12">
         <div className="w-full max-w-2xl space-y-4">
           <h1 className="text-4xl md:text-6xl font-black tracking-tight text-white drop-shadow-lg">
             {hero.title}
